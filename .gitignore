@@ -1,0 +1,6 @@
+node_modules/
+web/dist/
+# Your tasks, goals and API keys live here. Keep them out of version control.
+data/
+*.log
+.DS_Store

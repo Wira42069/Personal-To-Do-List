@@ -1,0 +1,96 @@
+/* Colour palettes. <html> carries data-palette (obsidian, gemini, claude, chatgpt, sea) and a resolved
+   data-theme (light or dark). Each palette defines the same tokens; styles.css only uses tokens.
+   --light is the North Star accent; --ground-* colour the "Feeling a pull?" screen. */
+
+/* ---------------------------------------------------------------- Obsidian: black and purple (default) */
+:root[data-palette="obsidian"][data-theme="dark"] {
+  --paper: #1e1e1e; --surface: #262626; --sidebar: #161616;
+  --ink: #dadada; --ink-2: #bababa; --muted: #999999; --faint: #6e6e6e;
+  --line: #363636; --line-2: #2a2a2a; --hover: rgba(255, 255, 255, 0.06); --chip: rgba(255, 255, 255, 0.08);
+  --deep: #8b6cef; --deep-hover: #a48af5; --on-deep: #ffffff; --shoal: #2a2440;
+  --light: #c58af9; --focus: #a48af5;
+  --ok: #6cc08f; --warn: #e0a15f; --danger: #e07d7d;
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 34px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+:root[data-palette="obsidian"][data-theme="light"] {
+  --paper: #ffffff; --surface: #ffffff; --sidebar: #f6f6f6;
+  --ink: #222222; --ink-2: #444444; --muted: #6b6b6b; --faint: #9a9a9a;
+  --line: #e0e0e0; --line-2: #ececec; --hover: rgba(0, 0, 0, 0.045); --chip: rgba(0, 0, 0, 0.06);
+  --deep: #7852ee; --deep-hover: #6741d9; --on-deep: #ffffff; --shoal: #efeafd;
+  --light: #a64fd8; --focus: #7852ee;
+}
+:root[data-palette="obsidian"] { --ground-a: #3d2b74; --ground-b: #1d1531; --ground-c: #0d0a15; --ground-wave: rgba(180, 160, 250, 0.1); --logo-bg: #4b3796; --logo-star: #d9b4ff; }
+
+/* ---------------------------------------------------------------- Gemini: blue */
+:root[data-palette="gemini"][data-theme="dark"] {
+  --paper: #131314; --surface: #1e1f20; --sidebar: #1b1c1d;
+  --ink: #e3e3e3; --ink-2: #c4c7c5; --muted: #9aa0a6; --faint: #6f7377;
+  --line: #333537; --line-2: #282a2c; --hover: rgba(255, 255, 255, 0.06); --chip: rgba(168, 199, 250, 0.1);
+  --deep: #a8c7fa; --deep-hover: #c2d7fb; --on-deep: #062e6f; --shoal: #1f2a40;
+  --light: #d7aefb; --focus: #a8c7fa;
+  --ok: #6dd58c; --warn: #fdd663; --danger: #f2b8b5;
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 34px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+:root[data-palette="gemini"][data-theme="light"] {
+  --paper: #ffffff; --surface: #ffffff; --sidebar: #f0f4f9;
+  --ink: #1f1f1f; --ink-2: #444746; --muted: #5f6368; --faint: #8e918f;
+  --line: #dde3ea; --line-2: #e9eef6; --hover: rgba(11, 87, 208, 0.05); --chip: #e9eef6;
+  --deep: #0b57d0; --deep-hover: #0842a0; --on-deep: #ffffff; --shoal: #d3e3fd;
+  --light: #9b72cb; --focus: #0b57d0;
+}
+:root[data-palette="gemini"] { --ground-a: #2453b3; --ground-b: #102257; --ground-c: #070d22; --ground-wave: rgba(168, 199, 250, 0.1); --logo-bg: #1a56c9; --logo-star: #e0c3fc; }
+
+/* ---------------------------------------------------------------- Claude: orange */
+:root[data-palette="claude"][data-theme="dark"] {
+  --paper: #262624; --surface: #30302e; --sidebar: #1f1e1d;
+  --ink: #f5f4ef; --ink-2: #d6d4cc; --muted: #a6a39b; --faint: #77756f;
+  --line: #3e3e3a; --line-2: #33332f; --hover: rgba(255, 255, 255, 0.05); --chip: rgba(255, 255, 255, 0.07);
+  --deep: #d97757; --deep-hover: #e48c6f; --on-deep: #1f1e1d; --shoal: #3a2a22;
+  --light: #e6b566; --focus: #d97757;
+  --ok: #8fc49a; --warn: #e6b566; --danger: #e88a7d;
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 34px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+:root[data-palette="claude"][data-theme="light"] {
+  --paper: #faf9f5; --surface: #ffffff; --sidebar: #f0eee6;
+  --ink: #141413; --ink-2: #3d3d3a; --muted: #6b6a66; --faint: #9c9a92;
+  --line: #e3e0d6; --line-2: #ece9e0; --hover: rgba(20, 20, 19, 0.045); --chip: rgba(20, 20, 19, 0.06);
+  --deep: #c96442; --deep-hover: #b05535; --on-deep: #ffffff; --shoal: #f4e5dc;
+  --light: #b0461f; --focus: #c96442;
+}
+:root[data-palette="claude"] { --ground-a: #7a3c26; --ground-b: #2f1b14; --ground-c: #161010; --ground-wave: rgba(230, 181, 140, 0.1); --logo-bg: #c96442; --logo-star: #fbe3c4; }
+
+/* ---------------------------------------------------------------- ChatGPT: monochrome with green */
+:root[data-palette="chatgpt"][data-theme="dark"] {
+  --paper: #212121; --surface: #2f2f2f; --sidebar: #171717;
+  --ink: #ececec; --ink-2: #cdcdcd; --muted: #a3a3a3; --faint: #6f6f6f;
+  --line: #3a3a3a; --line-2: #2c2c2c; --hover: rgba(255, 255, 255, 0.06); --chip: rgba(255, 255, 255, 0.08);
+  --deep: #ffffff; --deep-hover: #d9d9d9; --on-deep: #0d0d0d; --shoal: #263b34;
+  --light: #10a37f; --focus: #10a37f;
+  --ok: #10a37f; --warn: #e0a15f; --danger: #ef8b8b;
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 34px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+:root[data-palette="chatgpt"][data-theme="light"] {
+  --paper: #ffffff; --surface: #ffffff; --sidebar: #f9f9f9;
+  --ink: #0d0d0d; --ink-2: #303030; --muted: #5d5d5d; --faint: #8f8f8f;
+  --line: #e5e5e5; --line-2: #efefef; --hover: rgba(0, 0, 0, 0.04); --chip: #f4f4f4;
+  --deep: #0d0d0d; --deep-hover: #303030; --on-deep: #ffffff; --shoal: #e8f6f1;
+  --light: #10a37f; --focus: #10a37f;
+}
+:root[data-palette="chatgpt"] { --ground-a: #2c2c2c; --ground-b: #181818; --ground-c: #0b0b0b; --ground-wave: rgba(16, 163, 127, 0.12); --logo-bg: #0d0d0d; --logo-star: #10a37f; }
+
+/* ---------------------------------------------------------------- Sea glass: Keel's original green-blue */
+:root[data-palette="sea"][data-theme="dark"] {
+  --paper: #0e171b; --surface: #152328; --sidebar: #111d22;
+  --ink: #dce6e8; --ink-2: #b6c4c8; --muted: #8d9ea4; --faint: #66777d;
+  --line: #26363b; --line-2: #1c2a2f; --hover: rgba(220, 230, 232, 0.06); --chip: rgba(220, 230, 232, 0.08);
+  --deep: #6fb8c4; --deep-hover: #8fcad3; --on-deep: #0b1a1f; --shoal: #18323a;
+  --light: #e36ba6; --focus: #8fcad3;
+  --ok: #6cc08f; --warn: #e0a15f; --danger: #e07d7d;
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 34px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+:root[data-palette="sea"] { --ground-a: #17616f; --ground-b: #0b3a45; --ground-c: #05212a; --ground-wave: rgba(143, 202, 211, 0.1); --logo-bg: #0e4a57; --logo-star: #e36ba6; }
