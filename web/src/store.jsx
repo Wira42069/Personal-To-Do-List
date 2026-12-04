@@ -42,7 +42,7 @@ export function KeelProvider({ children }) {
   const refreshIntegrations = useCallback(async () => {
     try {
       const r = await api.get("/api/integrations");
-      setState((s) => s && { ...s, integrations: r.integrations, integrationLog: r.log, webhookEvents: r.events });
+      setState((s) => s && { ...s, integrations: r.integrations, binusmaya: r.binusmaya, integrationLog: r.log, webhookEvents: r.events });
     } catch {
       /* next event will retry */
     }
@@ -74,6 +74,10 @@ export function KeelProvider({ children }) {
       if (d.origin !== clientId) scheduleRefresh();
     });
     es.addEventListener("integrations", scheduleIntegrations);
+    es.addEventListener("library", (e) => {
+      const d = JSON.parse(e.data);
+      window.dispatchEvent(new CustomEvent("keel:library", { detail: d }));
+    });
     es.addEventListener("prompt", (e) => {
       const pull = JSON.parse(e.data);
       setUi({ grounding: { pull, text: pull.text, external: true } });
@@ -130,6 +134,9 @@ export function KeelProvider({ children }) {
     const pages = crud("pages", "/api/pages");
     const temptations = crud("temptations", "/api/temptations");
     const thoughts = crud("thoughts", "/api/thoughts");
+    const ideas = crud("ideas", "/api/ideas");
+    const events = crud("events", "/api/calendar/events");
+    const sparks = crud("sparks", "/api/sparks");
     return {
       api,
       refresh,
@@ -168,6 +175,30 @@ export function KeelProvider({ children }) {
         await api.del(`/api/goals/${id}`);
         await refresh();
         return true;
+      }),
+      captureIdeas: safe(async (lines, extra = {}) => {
+        const r = await api.post("/api/ideas", { lines, ...extra });
+        r.ideas.forEach((i) => upsert("ideas", i));
+        return r.ideas;
+      }),
+      updateIdea: ideas.update,
+      deleteIdea: ideas.remove,
+      ideaToTask: safe(async (id, date) => {
+        const r = await api.post(`/api/ideas/${id}/task`, { date });
+        upsert("tasks", r.task);
+        upsert("ideas", r.idea);
+        return r;
+      }),
+      createEvent: events.create,
+      updateEvent: events.update,
+      deleteEvent: events.remove,
+      saveSpark: sparks.create,
+      deleteSpark: sparks.remove,
+      launchDay: safe(async (body) => {
+        const r = await api.post("/api/morning/launch", body);
+        setState((s) => s && { ...s, days: { ...s.days, [r.day.date || body.date]: r.day } });
+        if (r.task) upsert("tasks", r.task);
+        return r;
       }),
       createThought: thoughts.create,
       updateThought: thoughts.update,

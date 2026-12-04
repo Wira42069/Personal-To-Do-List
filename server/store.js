@@ -37,12 +37,31 @@ export const DEFAULT_SETTINGS = {
   },
   reflection: { time: "20:00" },
   focus: { defaultMinutes: 25, chime: true },
+  morning: { enabled: true, until: "13:00", deepWorkMinutes: 50, startMinutes: 2, spark: true },
+  // Life areas sort the inbox and steer which books Keel draws from. Keys are stable; labels are yours.
+  areas: [
+    { key: "study", label: "Coursework", color: "#8b6cef", themes: ["work", "discipline", "learning"] },
+    { key: "career", label: "CS & career", color: "#3D5FA8", themes: ["work", "craft", "courage"] },
+    { key: "mind", label: "Reading & psychology", color: "#0E6E7A", themes: ["self", "meaning", "truth"] },
+    { key: "social", label: "Social & courage", color: "#B4622A", themes: ["courage", "others", "love"] },
+    { key: "body", label: "Body & style", color: "#2F7D4F", themes: ["discipline", "courage", "self"] },
+    { key: "systems", label: "Learning & systems", color: "#6B7A1F", themes: ["learning", "discipline", "craft"] },
+    { key: "life", label: "Everything else", color: "#5A6470", themes: ["meaning", "time"] },
+  ],
+  library: {
+    folder: "D:\\IMPORTANT\\READING LIST",
+    python: "python",
+    figures: ["jung", "dostoevsky", "nietzsche", "piaget", "peterson", "kierkegaard", "frankl", "neumann", "stoics", "tolstoy", "campbell", "craft"],
+    maxPagesPerBook: 900,
+  },
   ai: {
     provider: "none",
     autoPlan: false,
+    claudecode: { model: "haiku", effort: "high", path: "" },
     claude: { model: "claude-opus-5-5", effort: "medium" },
     openai: { model: "gpt-5-mini" },
     gemini: { model: "gemini-flash-latest" },
+    antigravity: { model: "gemini-4-hydrogen-high", path: "", keepHistory: false },
     openrouter: { model: "openrouter/auto" },
     cloudflare: { model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", accountId: "" },
     mistral: { model: "mistral-small-latest" },
@@ -53,7 +72,7 @@ export const DEFAULT_SETTINGS = {
     obsidian: {
       enabled: false, vaultPath: "", dailyFolder: "", dailyFormat: "YYYY-MM-DD", template: "",
       heading: "Keel", twoWay: true, writeNorthStar: true, northStarFolder: "Keel/North Star",
-      writePages: false, pagesFolder: "Keel/Pages",
+      writePages: false, pagesFolder: "Keel/Pages", inbox: true, inboxFile: "Keel/Inbox.md",
     },
     notion: { enabled: false, databaseId: "", databaseUrl: "", pull: true },
     google: {
@@ -62,6 +81,7 @@ export const DEFAULT_SETTINGS = {
     },
     folder: { enabled: false, path: "", daily: true, northStar: true, backup: true },
     webhooks: { enabled: false, hooks: [] },
+    binusmaya: { enabled: false, python: "", autoFetchHours: 6 },
   },
   api: { allowedOrigins: [] },
 };
@@ -84,6 +104,9 @@ function emptyDb() {
     pages: [],
     temptations: [],
     thoughts: [],
+    ideas: [],
+    events: [],
+    sparks: [],
     settings: structuredClone(DEFAULT_SETTINGS),
   };
 }
@@ -145,12 +168,13 @@ export function load() {
   }
   db = emptyDb();
   if (loaded) {
-    for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts"]) {
+    for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts", "ideas", "events", "sparks"]) {
       if (Array.isArray(loaded[key])) db[key] = loaded[key];
     }
     if (isPlainObject(loaded.days)) db.days = loaded.days;
     if (loaded.createdAt) db.createdAt = loaded.createdAt;
     db.settings = deepMerge(structuredClone(DEFAULT_SETTINGS), loaded.settings || {});
+    if (!Array.isArray(db.settings.areas) || !db.settings.areas.length) db.settings.areas = structuredClone(DEFAULT_SETTINGS.areas);
     // Before palettes existed the default was the system light/dark theme; move to the new black-and-purple default.
     if (!loaded.settings?.palette && db.settings.theme === "system") db.settings.theme = "dark";
   }
@@ -448,13 +472,110 @@ function normalizeThought(t, prev) {
     problem: str(t.problem, 1000),
     steps,
     messages,
+    // Passages from the Library this conversation started from (so the partner can keep citing them).
+    sources: (Array.isArray(t.sources) ? t.sources : prev?.sources || []).slice(0, 8).map((p) => ({
+      id: str(p.id, 80),
+      figure: str(p.figure, 40),
+      figureName: str(p.figureName, 120),
+      figureShort: str(p.figureShort, 60),
+      author: str(p.author, 120),
+      authorShort: str(p.authorShort, 120),
+      book: str(p.book, 300),
+      page: num(p.page, { min: 0, max: 100000, int: true }),
+      unit: p.unit === "section" ? "section" : "page",
+      character: str(p.character, 80),
+      text: str(p.text, 2500),
+    })),
     status: t.status === "planned" ? "planned" : "open",
     createdAt: prev?.createdAt || t.createdAt || now,
     updatedAt: now,
   };
 }
 
+export const IDEA_HORIZONS = ["inbox", "today", "week", "month", "someday"];
+export const IDEA_KINDS = ["idea", "interest", "pursuit", "errand", "question", "resource"];
+const IDEA_STATUSES = ["open", "doing", "done", "dropped"];
+export const areaKeys = () => (db.settings.areas || []).map((a) => a.key);
+
+/** Something captured on the fly: an idea, interest or errand that hasn't earned a day yet. */
+function normalizeIdea(i, prev) {
+  const now = nowIso();
+  const horizon = IDEA_HORIZONS.includes(i.horizon) ? i.horizon : "inbox";
+  const status = IDEA_STATUSES.includes(i.status) ? i.status : "open";
+  const horizonChanged = !prev || prev.horizon !== horizon;
+  return {
+    id: prev?.id || i.id || uid("i"),
+    text: str(i.text, 500).replace(/\s+/g, " ").trim() || "An idea",
+    notes: str(i.notes, 8000),
+    kind: IDEA_KINDS.includes(i.kind) ? i.kind : "idea",
+    area: areaKeys().includes(i.area) ? i.area : null,
+    horizon,
+    // When it was placed on its horizon, so a "this week" item from three weeks ago can be noticed.
+    placedAt: horizonChanged ? now : prev.placedAt || now,
+    status,
+    taskId: i.taskId && db.tasks.some((t) => t.id === i.taskId) ? i.taskId : null,
+    goalId: i.goalId && db.goals.some((g) => g.id === i.goalId) ? i.goalId : null,
+    source: str(i.source || prev?.source || "keel", 40),
+    order: num(i.order) ?? db.ideas.length + 1,
+    createdAt: prev?.createdAt || i.createdAt || now,
+    updatedAt: now,
+    doneAt: status === "done" ? (prev?.status === "done" ? prev.doneAt : now) : null,
+    ext: isPlainObject(i.ext) ? i.ext : prev?.ext || {},
+  };
+}
+
+export const EVENT_KINDS = ["event", "class", "deadline", "exam", "reminder"];
+
+/** A calendar entry: a class, a deadline, an exam, anything with a date that isn't a task. */
+function normalizeEvent(e, prev) {
+  const now = nowIso();
+  const date = isDateKey(e.date) ? e.date : prev?.date || today();
+  const start = TIME_RE.test(e.start || "") ? e.start.padStart(5, "0") : null;
+  const end = start && TIME_RE.test(e.end || "") ? e.end.padStart(5, "0") : null;
+  const repeat = e.repeat === "weekly" ? "weekly" : "none";
+  return {
+    id: prev?.id || e.id || uid("e"),
+    title: str(e.title, 300).replace(/\s+/g, " ").trim() || "Untitled event",
+    date,
+    start,
+    end: end && end > start ? end : null,
+    kind: EVENT_KINDS.includes(e.kind) ? e.kind : "event",
+    location: str(e.location, 300),
+    notes: str(e.notes, 8000),
+    course: str(e.course, 160),
+    url: /^https?:\/\//i.test(e.url || "") ? str(e.url, 1000) : "",
+    repeat,
+    until: repeat === "weekly" && isDateKey(e.until) ? e.until : null,
+    goalId: e.goalId && db.goals.some((g) => g.id === e.goalId) ? e.goalId : null,
+    done: Boolean(e.done),
+    source: str(e.source || prev?.source || "keel", 40),
+    createdAt: prev?.createdAt || e.createdAt || now,
+    updatedAt: now,
+    ext: isPlainObject(e.ext) ? e.ext : prev?.ext || {},
+  };
+}
+
+/** A passage from the user's own books that they chose to keep. */
+function normalizeSpark(s, prev) {
+  return {
+    id: prev?.id || s.id || uid("s"),
+    passageId: str(s.passageId, 80),
+    text: str(s.text, 4000),
+    figure: str(s.figure, 80),
+    book: str(s.book, 300),
+    page: num(s.page, { min: 0, int: true }),
+    character: str(s.character, 80),
+    note: str(s.note, 2000),
+    taskId: s.taskId || null,
+    createdAt: prev?.createdAt || s.createdAt || nowIso(),
+    updatedAt: nowIso(),
+  };
+}
+
 const COLLECTIONS = {
+  ideas: { singular: "idea", normalize: normalizeIdea },
+  events: { singular: "event", normalize: normalizeEvent },
+  sparks: { singular: "spark", normalize: normalizeSpark },
   thoughts: { singular: "thought", normalize: normalizeThought },
   tasks: { singular: "task", normalize: normalizeTask },
   goals: { singular: "goal", normalize: normalizeGoal },
@@ -511,6 +632,9 @@ export function remove(name, id, origin) {
     for (const p of db.pulls) if (p.visionId === id) p.visionId = null;
     for (const t of db.temptations) if (t.visionId === id) t.visionId = null;
   }
+  if (name === "tasks") {
+    for (const i of db.ideas) if (i.taskId === id) i.taskId = null;
+  }
   if (name === "pages") {
     for (const p of db.pages) if (p.parentId === id) p.parentId = gone.parentId || null;
   }
@@ -545,6 +669,8 @@ export function defaultDay() {
     anchor: "",
     firstStep: "",
     plannedAt: null,
+    launchedAt: null,
+    oneThingId: null,
     reflection: { wins: "", pulls: "", tomorrow: "", feeling: 0, text: "" },
     reflectedAt: null,
     summary: "",
@@ -565,6 +691,10 @@ export function updateDay(key, patch, origin) {
     ...(patch.firstStep !== undefined ? { firstStep: str(patch.firstStep, 500) } : {}),
     ...(patch.summary !== undefined ? { summary: str(patch.summary, 4000) } : {}),
     ...(patch.plannedAt !== undefined ? { plannedAt: patch.plannedAt } : {}),
+    ...(patch.launchedAt !== undefined ? { launchedAt: patch.launchedAt || null } : {}),
+    ...(patch.oneThingId !== undefined
+      ? { oneThingId: patch.oneThingId && db.tasks.some((t) => t.id === patch.oneThingId) ? patch.oneThingId : null }
+      : {}),
     ...(patch.reflection
       ? {
           reflection: {
@@ -581,7 +711,8 @@ export function updateDay(key, patch, origin) {
   next.updatedAt = nowIso();
   db.days[key] = next;
   scheduleSave();
-  emit(patch.reflection ? "day.reflected" : patch.plannedAt ? "day.planned" : "day.updated", { date: key, ...next }, origin);
+  const type = patch.reflection ? "day.reflected" : patch.plannedAt ? "day.planned" : patch.launchedAt ? "day.launched" : "day.updated";
+  emit(type, { date: key, ...next }, origin);
   return next;
 }
 
@@ -653,6 +784,9 @@ export function publicState() {
     pages: db.pages,
     temptations: db.temptations,
     thoughts: db.thoughts,
+    ideas: db.ideas,
+    events: db.events,
+    sparks: db.sparks,
     settings: db.settings,
     secrets: secretHints(),
     dataFile: DATA_FILE,
@@ -670,7 +804,7 @@ export function importAll(data, origin) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   fs.copyFileSync(DATA_FILE, path.join(BACKUP_DIR, `keel-before-import-${Date.now()}.json`));
   const fresh = emptyDb();
-  for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts"]) if (Array.isArray(data[key])) fresh[key] = data[key];
+  for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts", "ideas", "events", "sparks"]) if (Array.isArray(data[key])) fresh[key] = data[key];
   if (isPlainObject(data.days)) fresh.days = data.days;
   fresh.settings = deepMerge(structuredClone(DEFAULT_SETTINGS), data.settings || {});
   db = fresh;

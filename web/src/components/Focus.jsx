@@ -19,11 +19,12 @@ export default function Focus() {
   const { state, ui, setUi, actions, today } = useKeel();
   const task = state.tasks.find((t) => t.id === ui.focus?.taskId);
   const vision = visionOf(state.goals, task?.goalId);
-  const targetSec = (task?.estimateMin || state.settings.focus.defaultMinutes || 25) * 60;
   const [session, setSession] = useState(() => {
     const s = storageGet(KEY, null);
     return s && s.taskId === ui.focus?.taskId ? s : null;
   });
+  // A length chosen at launch (a 50-minute deep-work block, or "just 2 minutes") beats the task's estimate.
+  const targetSec = (session?.minutes || ui.focus?.minutes || task?.estimateMin || state.settings.focus.defaultMinutes || 25) * 60;
   const [reward, setReward] = useState(null);
   const started = useRef(false);
   const chimed = useRef(false);
@@ -36,11 +37,11 @@ export default function Focus() {
       const startedAt = new Date().toISOString();
       const f = await actions.startFocus({ taskId: task.id, goalId: task.goalId, startedAt });
       if (task.status === "todo") actions.updateTask(task.id, { status: "doing" });
-      const s = { taskId: task.id, sessionId: f?.id || null, startedAt, pausedAt: null, pausedMs: 0 };
+      const s = { taskId: task.id, sessionId: f?.id || null, startedAt, pausedAt: null, pausedMs: 0, minutes: ui.focus?.minutes || null };
       storageSet(KEY, s);
       setSession(s);
     })();
-  }, [session, task, actions]);
+  }, [session, task, actions, ui.focus?.minutes]);
 
   const elapsed = session ? Math.max(0, ((session.pausedAt ? new Date(session.pausedAt).getTime() : now) - new Date(session.startedAt).getTime() - session.pausedMs) / 1000) : 0;
 
@@ -113,6 +114,7 @@ export default function Focus() {
               )}
             </p>
             <h1 className="focus-title">{task.title}</h1>
+            {task.firstStep && <p className="focus-first">Start with: {task.firstStep}</p>}
             <div className="ring" style={{ "--rc": vision?.color }}>
               <svg viewBox="0 0 220 220" aria-hidden="true">
                 <circle className="track" cx="110" cy="110" r={R} fill="none" strokeWidth="6" />

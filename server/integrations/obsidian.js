@@ -247,10 +247,95 @@ export async function sync(ctx, { dates = [store.today()], full = false } = {}) 
   for (const d of dates) results.push(await syncDay(d, ctx));
   if (full || ctx?.reasons?.has("goals")) syncNorthStar(ctx);
   if (full || ctx?.reasons?.has("pages")) syncPages();
+  if (full || ctx?.reasons?.has("ideas")) syncInbox(ctx);
   return results;
 }
 
 const lastSynced = new Map(); // file -> mtime after our last completed sync
+
+// ------------------------------------------------------------------ inbox note (two-way)
+
+const INBOX_SECTIONS = [
+  ["inbox", "To sort"],
+  ["today", "Today"],
+  ["week", "This week"],
+  ["month", "This month"],
+  ["someday", "Someday"],
+];
+
+function inboxPath(c = cfg()) {
+  return vaultFile(c.inboxFile || "Keel/Inbox.md", c);
+}
+
+/** True when the inbox note was edited in Obsidian since Keel last wrote or read it. */
+export function inboxChanged() {
+  const c = cfg();
+  if (!configured(c) || c.inbox === false) return false;
+  const file = inboxPath(c);
+  const m = mtimeMs(file);
+  return Boolean(m) && lastSynced.get(file) !== m && Date.now() - m > 4000;
+}
+
+/**
+ * Keel/Inbox.md: every open idea under its horizon. Ticking a box marks it done, moving a line under
+ * another heading moves it, and a new line typed under any heading becomes a new idea there.
+ */
+export function syncInbox(ctx) {
+  const c = cfg();
+  if (c.inbox === false) return;
+  const file = inboxPath(c);
+  const existing = readTextIfExists(file);
+  const fileTime = existing === null ? 0 : mtimeMs(file);
+  let changes = 0;
+  if (existing !== null && Date.now() - fileTime < 4000 && ownWrites.get(file) !== fileTime) return;
+  if (existing !== null && ownWrites.get(file) !== fileTime) {
+    const [, region] = splitRegion(existing);
+    if (region !== null) {
+      let horizon = "inbox";
+      for (const line of region.split(/\r?\n/)) {
+        const h = /^#{2,4}\s+(.+?)\s*$/.exec(line);
+        if (h) {
+          horizon = INBOX_SECTIONS.find(([, label]) => label.toLowerCase() === h[1].toLowerCase())?.[0] || horizon;
+          continue;
+        }
+        const m = line.match(TASK_RE);
+        if (!m) continue;
+        const idm = m[2].match(ID_RE);
+        const done = m[1].toLowerCase() === "x";
+        const text = m[2].replace(ID_RE, "").replace(/\s+\(\w[\w &]*\)$/, "").trim();
+        if (idm) {
+          const idea = store.get("ideas", idm[1]);
+          if (!idea || fileTime <= new Date(idea.updatedAt).getTime() + 500) continue;
+          const patch = {};
+          if (done && idea.status !== "done") patch.status = "done";
+          if (idea.horizon !== horizon) patch.horizon = horizon;
+          if (text && text !== idea.text) patch.text = text;
+          if (Object.keys(patch).length) {
+            store.update("ideas", idea.id, patch, "obsidian");
+            changes++;
+          }
+        } else if (text && !done) {
+          store.create("ideas", { text, horizon, source: "obsidian" }, "obsidian");
+          changes++;
+        }
+      }
+    }
+  }
+  const areas = new Map((store.settings().areas || []).map((a) => [a.key, a.label]));
+  const open = store.list("ideas").filter((i) => i.status === "open" || i.status === "doing");
+  const body = [
+    "*Your Keel inbox. Add a line under any heading to capture an idea; tick it when it's done; move it under another heading to change when it's for.*",
+    ...INBOX_SECTIONS.map(([key, label]) => {
+      const items = open.filter((i) => i.horizon === key);
+      return `## ${label}\n${items.length ? items.map((i) => `- [ ] ${i.text}${i.area && areas.get(i.area) ? ` (${areas.get(i.area)})` : ""} %%keel:${i.id}%%`).join("\n") : "- [ ] "}`;
+    }),
+  ].join("\n\n");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const next = existing === null ? `# Inbox\n\n${START}\n${body}\n${END}\n` : withRegion(existing, body);
+  if (next !== existing) write(file, next);
+  lastSynced.set(file, mtimeMs(file));
+  if (changes) ctx?.log("info", `Read ${changes} change${changes === 1 ? "" : "s"} from your Obsidian inbox.`);
+}
 
 /** Cheap check: has today's daily note changed since Keel last synced it? */
 export function hasExternalChange(date = store.today()) {

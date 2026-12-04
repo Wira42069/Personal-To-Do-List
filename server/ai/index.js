@@ -2,6 +2,8 @@
 // Each provider module only knows how to turn a prompt into text.
 import * as claude from "./anthropic.js";
 import * as gemini from "./gemini.js";
+import * as antigravity from "./antigravity.js";
+import * as claudecode from "./claudecode.js";
 import { openai, openrouter, cloudflare, mistral, deepseek, ollama } from "./compat.js";
 import { AiError } from "./errors.js";
 import * as store from "../store.js";
@@ -9,7 +11,7 @@ import { addDays, isDateKey, longDate, fmtMinutes, looseJson } from "../util.js"
 
 export { AiError };
 
-const PROVIDERS = { claude, openai, gemini, openrouter, mistral, deepseek, cloudflare, ollama };
+const PROVIDERS = { claudecode, claude, openai, gemini, antigravity, openrouter, mistral, deepseek, cloudflare, ollama };
 const SECRET_FOR = {
   claude: "anthropicKey", openai: "openaiKey", gemini: "geminiKey", openrouter: "openrouterKey",
   cloudflare: "cloudflareToken", mistral: "mistralKey", deepseek: "deepseekKey",
@@ -53,7 +55,7 @@ function resolve(providerId) {
 
 async function run({ providerId, system, user, schema, effort }) {
   const { p, cfg, apiKey } = resolve(providerId);
-  const text = await p.generate({ apiKey, model: cfg.model || p.defaultModel, system, user, schema, effort: effort || cfg.effort, cfg });
+  const text = await p.generate({ apiKey, model: cfg.model || p.defaultModel, system, user, schema, effort: cfg.effort || effort, cfg });
   return { text, provider: p.id, model: cfg.model || p.defaultModel };
 }
 
@@ -293,6 +295,12 @@ function thoughtContext(thought) {
     `Topic: ${thought.title}`,
     task ? `It's about this task on their list: ${task.title}${task.notes ? ` (notes: ${task.notes})` : ""}` : "",
     v ? `That task serves their long-term desire: ${v.title}` : "",
+    thought.sources?.length
+      ? [
+          "This conversation started in their Library. Passages from their own books (cite as [n] if you use one; quote nothing that isn't here):",
+          ...thought.sources.map((p, i) => `[${i + 1}] ${p.author || p.figureName || p.figure}, ${p.book}, ${p.unit === "section" ? "section" : "p."} ${p.page}${p.character ? ` (featuring ${p.character})` : ""}:\n${p.text}`),
+        ].join("\n")
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -301,6 +309,7 @@ function thoughtContext(thought) {
 const THINK_SYSTEM = `You are a thinking partner in Keel's Thinking Corner. The user is working out what a problem really is, so they can act on it without wasting energy on ambiguity.
 Reply in one to three short sentences. Reflect the crux back in plain words if it helps, then ask exactly one sharp question that removes the biggest remaining ambiguity: what "done" looks like, the real blocker, a decision they're avoiding, missing information, or the smallest next action.
 Don't give advice lists, don't lecture, don't repeat questions already answered. When the problem and the first step are clear, say so in one sentence and suggest they press "Make a plan".
+If passages from their books are listed, you may connect one to what they just said in a sentence, citing it as [n]. Never quote or attribute anything that isn't in those passages.
 ${VOICE}`;
 
 export async function thinkReply({ thoughtId, providerId }) {
@@ -431,4 +440,31 @@ export async function sharpenDay({ date, providerId }) {
     note: typeof res.data.note === "string" ? res.data.note.trim() : "",
     provider: res.provider,
   };
+}
+
+// ------------------------------------------------------------------ the library: the user's own books
+
+const FIGURE_SYSTEM = `You help someone find courage and direction for today's work using passages from books they own.
+You are given passages from their library (each with book and page) and what they are facing today.
+Rules:
+- Ground everything in the passages. Quote short phrases from them exactly, in quotation marks, and name the book.
+- Never invent quotations or attribute words to an author or character that aren't in the passages.
+- If asked what a character or author "would say", answer as an interpretation ("Alyosha's way here would be...", "Jung's view suggests..."), not as a fake quotation.
+- Be concrete about today: end with one small action they can take in the next ten minutes.
+- No pep-talk clichés, no exclamation marks, no flattery. Under 170 words. Plain text, no headings.`;
+
+/** Answers a question in the spirit of a figure from the user's library, citing only retrieved passages. */
+export async function askLibrary({ question, figureName, character, passages, task, providerId }) {
+  const user = [
+    `What they're facing: ${question}`,
+    task ? `Today's main work: ${task.title}${task.firstStep ? ` (first step: ${task.firstStep})` : ""}` : "",
+    character ? `They asked about the character ${character}${figureName ? ` (from ${figureName})` : ""}.` : figureName ? `They asked about ${figureName}.` : "",
+    "",
+    "Passages from their library:",
+    ...passages.map((p, i) => `[${i + 1}] ${p.author || p.figureName}, ${p.book}, ${p.unit === "section" ? "section" : "p."} ${p.page}${p.character ? ` (featuring ${p.character})` : ""}:\n${p.text}`),
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+  const res = await run({ providerId, system: FIGURE_SYSTEM, user, effort: "low" });
+  return { text: res.text.trim(), provider: res.provider };
 }

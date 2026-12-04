@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Lightbulb, ListChecks, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { LazyInput } from "../components/ui.jsx";
+import { Passage } from "../components/Spark.jsx";
 import { autosize, cx, fmtMin, navigate, plural, relDay, dayOf } from "../lib.js";
 
 export const GUIDE = [
@@ -284,6 +285,10 @@ function Session({ thought }) {
             About <a href="#/today">{task.title}</a>
             {task.date ? ` (${relDay(task.date, dayOf(new Date(), state.settings.dayStartsAt))})` : ""}
           </span>
+        ) : thought.sources?.length ? (
+          <span>
+            Started in the <a href="#/library">Library</a>
+          </span>
         ) : (
           <span>A loose thought</span>
         )}
@@ -304,6 +309,17 @@ function Session({ thought }) {
           ))}
         </div>
       </div>
+
+      {thought.sources?.length > 0 && (
+        <details className="think-sources">
+          <summary className="small">
+            From your library: {thought.sources.length} {thought.sources.length === 1 ? "passage" : "passages"} {mode === "ai" ? "the partner can cite as [1], [2]…" : ""}
+          </summary>
+          {thought.sources.map((p, i) => (
+            <Passage key={p.id || i} p={p} compact label={`[${i + 1}]`} />
+          ))}
+        </details>
+      )}
 
       <div className="thread" aria-live="polite">
         {thought.messages.length === 0 && <p className="muted">{mode === "solo" ? "Write it out. Nobody answers here unless you ask." : GUIDE[0]}</p>}

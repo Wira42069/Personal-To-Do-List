@@ -1,13 +1,16 @@
-import { BookOpen, Compass, FileText, Lightbulb, ListChecks, Plug, Plus, Search, Settings, Sun, Waves } from "lucide-react";
+import { BookOpen, CalendarDays, Compass, FileText, Inbox, Library, Lightbulb, ListChecks, Plug, Plus, Search, Settings, Sun, Waves } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { Logo } from "./ui.jsx";
 import { cx, navigate, timeAgo } from "../lib.js";
 
 const NAV = [
   { to: "today", label: "Today", icon: Sun },
+  { to: "inbox", label: "Inbox", icon: Inbox },
+  { to: "calendar", label: "Calendar", icon: CalendarDays },
   { to: "think", label: "Thinking Corner", icon: Lightbulb },
   { to: "north-star", label: "North Star", icon: Compass },
   { to: "tasks", label: "All tasks", icon: ListChecks },
+  { to: "library", label: "Library", icon: Library },
   { to: "journal", label: "Journal", icon: BookOpen },
 ];
 
@@ -32,6 +35,7 @@ export default function Sidebar({ route }) {
   const failing = integrations.filter((i) => i.lastError);
   const lastSync = integrations.map((i) => i.lastSync).filter(Boolean).sort().pop();
   const syncing = integrations.some((i) => i.running);
+  const unsorted = (state.ideas || []).filter((i) => i.horizon === "inbox" && i.status === "open").length;
 
   const newPage = async () => {
     const p = await actions.createPage({ title: "", blocks: [{ type: "p", text: "" }] });
@@ -60,6 +64,7 @@ export default function Sidebar({ route }) {
           <a key={to} href={`#/${to}`} className={cx("nav-item", route.name === to && "on")} aria-current={route.name === to ? "page" : undefined}>
             <Icon size={16} />
             <span>{label}</span>
+            {to === "inbox" && unsorted > 0 && <span className="hint count-badge">{unsorted}</span>}
           </a>
         ))}
 

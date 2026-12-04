@@ -26,6 +26,12 @@ powershell -ExecutionPolicy Bypass -File scripts\install-startup.ps1
 
 Requires Node.js 20.19 or newer.
 
+### As a desktop app
+
+Run `npm run desktop` once (or `powershell -ExecutionPolicy Bypass -File desktop\install.ps1`). It puts **Keel** on your Desktop and in the Start menu. Opening it starts Keel quietly in the background if it isn't running and shows it in its own Edge window, with no tabs or address bar. Right-click it on the taskbar to pin it.
+
+Closing the window leaves Keel running so your syncs keep working. **Stop Keel** in the Start menu saves everything and stops it. Add `-StartAtLogin` to start Keel in the background when you sign in to Windows, or `-Remove` to take the shortcuts away. If it won't start, the reason is in `data\server.log`.
+
 ## A day with Keel
 
 1. **Morning.** Open Today. Set how you want to feel today, then write your day in the box, one thing per line. Press **Plan my day** (or **Plan with …** if you've connected an AI).
@@ -40,6 +46,13 @@ When you come back after a while away it tells you what you were working on and 
 **All tasks** shows every task as a table or a board. Drag a row by its handle to reorder it; dropping it among another day's tasks moves it to that day.
 
 **Colours:** Settings has five palettes, each in dark and light: Obsidian (black and purple, the default), Gemini blue, Claude orange, ChatGPT monochrome, and Sea glass (Keel's original green-blue).
+
+### Morning launch, inbox, calendar and library
+
+- **Morning launch.** Until 1 pm (adjustable), Today opens with the shape of the day: classes, the nearest deadlines and exams with days left, and up to four candidates for *the one thing that would make today count*. Pick one, write the first two minutes of it, and press **Start 50 minutes of deep work** or **Just 2 minutes**. The one thing stays pinned at the top of Today and in your Obsidian daily note.
+- **Inbox** (`Alt+I` from anywhere). Catch ideas, interests, books and questions one per line. Keel guesses the kind and the area of life (study, career, mind, social, body, systems, life). Then place each one: Today, This week, This month or Someday, or turn it into a task. Ideas left unsorted for a week get a small marker.
+- **Calendar.** A month view of classes (weekly repeats), exams, deadlines and events, together with each day's tasks. Import or export `.ics`.
+- **Library.** Keel reads the books in your reading-list folder (PDF and EPUB, on your computer only) by Jung, Dostoevsky, Nietzsche, Piaget, Peterson, Kierkegaard, Frankl, Neumann, the Stoics, Tolstoy, Campbell and craft authors, and keeps a few hundred passages from each. The morning launch shows one matched to your one thing; the Library page lets you draw by figure or character (Alyosha, Zosima, Myshkin, Ivan…), search, keep favourites, and ask *What are you facing?*. With an AI connected the answer is built only from those passages. Passages never appear as pop-ups.
 
 ### Writing your day
 
@@ -63,12 +76,22 @@ Words you list on the North Star page (like *chapter, draft, edit*) link matchin
 
 Everything is set up from the **Connections** page inside Keel. Notes on each:
 
+### BinusMaya
+
+Connections → **BinusMaya** → **Sign in** opens an Edge window; sign in once with your campus account. Keel keeps that session in `data/binusmaya/profile` and reads your class schedule and assignment deadlines into the calendar every few hours. There's no public API, so Keel reads the same data the site loads; the last raw read is saved in `data/binusmaya/last-capture.json` if something comes out wrong. **Forget sign-in** deletes the session. If you close the window without signing in, Keel notices and you can press **Sign in** again; **Cancel** stops a sign-in that's still waiting.
+
+### Claude CLI, T3 Code and OpenMausBot
+
+Connections → **Claude CLI, T3 Code and OpenMausBot** installs Keel as a user-scope MCP server for Claude Code plus a `keel` skill in `~/.claude/skills`. Any of those apps can then read your morning brief, set the one thing, catch ideas, add calendar events and search your library.
+
 ### Obsidian (two-way)
 
 Paste your vault folder and press **Connect vault**. Keel reads your Daily Notes (or Periodic Notes) settings and writes today's plan into your daily note between two hidden markers (`%% keel:start %%` and `%% keel:end %%`). The rest of the note is yours and is never touched.
 
 - Tick a box in Obsidian, rename a task, or type a new `- [ ] line` inside the Keel section: it shows up in Keel within seconds.
 - Each task links to its desire (`[[Become a writer]]`), and Keel keeps one note per desire in `Keel/North Star/`, so Obsidian's backlinks show every day you worked toward it.
+- `Keel/Inbox.md` holds your inbox under *To sort, Today, This week, This month, Someday*. Move a line to another heading to place it, tick it to close it, or type a new `- [ ]` line to catch an idea from your phone.
+- The daily note also lists the one thing, the day's schedule and what's coming up.
 - Keel waits a few seconds after you stop typing in a note before it reads or writes it.
 
 ### Notion (two-way)
@@ -95,9 +118,11 @@ There are three ways to bring AI in, and you can use all of them:
 
    | Provider | What it needs | Default model |
    | --- | --- | --- |
-   | Claude | API key (or `ANTHROPIC_API_KEY`) | `claude-opus-5-5`, with Anthropic's server-side fallback if Claude declines a request |
+   | Claude Pro | Claude Code (`claude`), signed in with your Claude Pro/Max account; no key and no API bill. Keel turns off its tools, skips your Claude Code settings and saves no sessions | `haiku` at high effort (or `sonnet`, `opus`) |
+   | Claude API | API key (or `ANTHROPIC_API_KEY`) | `claude-opus-5-5`, with Anthropic's server-side fallback if Claude declines a request |
    | ChatGPT (OpenAI) | API key (or `OPENAI_API_KEY`) | `gpt-5-mini` |
    | Gemini | API key (or `GEMINI_API_KEY`) | `gemini-flash-latest` |
+   | Antigravity (Google AI Pro) | The Antigravity CLI (`agy`), signed in once; no key. Keel runs it in an empty folder, never approves tools, and deletes its requests from your Antigravity history | `gemini-4-hydrogen-high` (also Neon, Carbon, and the Claude models your plan includes) |
    | OpenRouter | API key (or `OPENROUTER_API_KEY`) | `openrouter/auto` (any model OpenRouter offers) |
    | Mistral | API key (or `MISTRAL_API_KEY`) | `mistral-small-latest` |
    | DeepSeek | API key (or `DEEPSEEK_API_KEY`) | `deepseek-chat` |

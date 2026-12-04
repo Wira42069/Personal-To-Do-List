@@ -11,6 +11,11 @@ import * as obsidian from "./integrations/obsidian.js";
 import * as notion from "./integrations/notion.js";
 import * as google from "./integrations/google.js";
 import * as webhooks from "./integrations/webhooks.js";
+import * as binusmaya from "./integrations/binusmaya.js";
+import * as calendar from "./calendar.js";
+import * as library from "./library.js";
+import * as morning from "./morning.js";
+import * as agents from "./agents.js";
 import { parseText } from "./parse.js";
 import { contextPack, northStarOfDay } from "./markdown.js";
 import { Router, HttpError, readJson, sendJson, sendText, redirect } from "./http.js";
@@ -32,6 +37,7 @@ store.bus.on("change", (evt) =>
 store.bus.on("integrations", (e) => broadcast("integrations", e.kind === "log" ? e : { kind: "status" }));
 // An outside app (a game timer, a site blocker) noticed a pull and asked Keel to step in.
 store.bus.on("prompt", (pull) => broadcast("prompt", pull));
+store.bus.on("library", (e) => broadcast("library", e));
 setInterval(() => {
   for (const res of sseClients) res.write(": keep-alive\n\n");
 }, 25_000).unref();
@@ -120,6 +126,8 @@ function todayView(date = store.today()) {
     northStar: star ? { id: star.id, title: star.title, feeling: star.feeling, why: star.why } : null,
     tasks: store.tasksForDay(date).map((t) => ({ ...t, goal: t.goalId ? store.get("goals", t.goalId)?.title : null })),
     carryover: store.carryover(date, 7).map((t) => ({ id: t.id, title: t.title, date: t.date })),
+    schedule: calendar.agenda(date).map((e) => ({ id: e.id, title: e.title, start: e.start, end: e.end, kind: e.kind, location: e.location })),
+    upcoming: calendar.upcoming(30, date).slice(0, 6),
   };
 }
 
@@ -240,7 +248,14 @@ export function buildRouter({ port }) {
   const r = new Router();
 
   r.get("/api/health", () => ({ ok: true, app: "keel", version: VERSION, today: store.today() }));
-  r.get("/api/state", () => ({ ...store.publicState(), integrations: hub.status(), ai: ai.providerInfo(), version: VERSION }));
+  // Used by "Stop Keel" (desktop/Stop Keel.vbs): save everything, then exit.
+  r.post("/api/quit", () => {
+    setTimeout(() => {
+      try { store.flush(); } finally { process.exit(0); }
+    }, 150);
+    return { ok: true };
+  });
+  r.get("/api/state", () => ({ ...store.publicState(), integrations: hub.status(), binusmaya: binusmaya.status(), ai: ai.providerInfo(), version: VERSION }));
   r.get("/api/today", ({ query }) => todayView(dateOr(query.get("date"))));
   r.get("/api/week", ({ query }) => store.weekSummary(dateOr(query.get("end"))));
   r.get("/api/search", ({ query }) => search(query.get("q")));
@@ -415,7 +430,7 @@ export function buildRouter({ port }) {
   });
 
   // ---- integrations
-  r.get("/api/integrations", () => ({ integrations: hub.status(), log: hub.getLog().slice(0, 60), events: webhooks.EVENTS }));
+  r.get("/api/integrations", () => ({ integrations: hub.status(), binusmaya: binusmaya.status(), log: hub.getLog().slice(0, 60), events: webhooks.EVENTS }));
   r.post("/api/sync", async () => ({ results: await hub.syncAll({ manual: true }) }));
   r.post("/api/integrations/obsidian/detect", ({ body }) => obsidian.detect(body.vaultPath));
   r.post("/api/integrations/notion/setup", async ({ body }) => notion.setup(body.parent));
@@ -447,6 +462,133 @@ export function buildRouter({ port }) {
   // ---- MCP (Claude Desktop, Claude Code, Antigravity CLI, Codex)
   r.get("/api/mcp/config", () => mcpConfig());
   r.post("/api/mcp/install", ({ body }) => ({ message: installMcp(body.target), config: mcpConfig() }));
+
+  // ---- agents: Claude Code CLI, T3 Code, OpenMausBot (they share Claude's user-level MCP servers and skills)
+  r.get("/api/agents", () => agents.status());
+  r.post("/api/agents/install", async ({ body }) => {
+    const out = [];
+    if (body.target === "claude-code" || body.target === "all") out.push(await agents.installClaudeCode());
+    if (body.target === "skill" || body.target === "all") out.push(agents.installSkill());
+    if (!out.length) throw new HttpError(400, "Unknown target.");
+    return { message: out.join(" "), status: agents.status() };
+  });
+
+  // ---- morning launch
+  r.get("/api/morning", ({ query }) => morning.brief(dateOr(query.get("date"))));
+  r.get("/api/morning/text", ({ res, query }) => sendText(res, 200, morning.briefText(dateOr(query.get("date"))), "text/plain; charset=utf-8"));
+  r.post("/api/morning/launch", ({ body, origin }) => {
+    const date = dateOr(body.date);
+    const task = body.taskId ? need(store.get("tasks", body.taskId), "Task not found.") : null;
+    if (task && body.firstStep !== undefined && body.firstStep !== task.firstStep) store.update("tasks", task.id, { firstStep: body.firstStep }, origin);
+    if (task && task.date !== date && task.status !== "done") store.update("tasks", task.id, { date }, origin);
+    const day = store.updateDay(date, { oneThingId: task?.id || null, launchedAt: nowIso(), ...(task?.firstStep || body.firstStep ? { firstStep: body.firstStep ?? task.firstStep } : {}) }, origin);
+    return { day, task: task ? store.get("tasks", task.id) : null };
+  });
+
+  // ---- inbox: ideas, interests, someday pursuits
+  r.get("/api/ideas", () => ({ ideas: store.list("ideas") }));
+  r.post("/api/ideas", ({ body, origin }) => {
+    const lines = Array.isArray(body.lines) ? body.lines : [body.text];
+    const made = lines
+      .map((l) => String(l || "").replace(/^\s*[-*+]\s+(\[[ xX]\]\s+)?/, "").trim())
+      .filter(Boolean)
+      .map((text) => {
+        const guess = morning.classifyIdea(text);
+        return store.create("ideas", { ...body, text, kind: body.kind || guess.kind, area: body.area === undefined ? guess.area : body.area }, origin);
+      });
+    if (!made.length) throw new HttpError(400, "Write the idea first.");
+    return Array.isArray(body.lines) ? { ideas: made } : made[0];
+  });
+  r.patch("/api/ideas/:id", ({ params, body, origin }) => need(store.update("ideas", params.id, body, origin), "Idea not found."));
+  r.delete("/api/ideas/:id", ({ params, origin }) => ({ ok: store.remove("ideas", params.id, origin) }));
+  r.post("/api/ideas/:id/task", ({ params, body, origin }) => {
+    const idea = need(store.get("ideas", params.id), "Idea not found.");
+    const date = body.date === null ? null : dateOr(body.date);
+    const [draft] = parseText(idea.text, { goals: store.list("goals"), today: date || store.today() });
+    const task = store.create("tasks", { ...(draft || { title: idea.text }), date, notes: idea.notes, goalId: idea.goalId || draft?.goalId, source: "inbox" }, origin);
+    const updated = store.update("ideas", idea.id, { taskId: task.id, status: "doing", horizon: date === store.today() ? "today" : idea.horizon === "inbox" ? "week" : idea.horizon }, origin);
+    return { task, idea: updated };
+  });
+
+  // ---- calendar
+  r.get("/api/calendar", ({ query }) => {
+    const from = dateOr(query.get("from"));
+    const to = isDateKey(query.get("to")) ? query.get("to") : from;
+    return {
+      from,
+      to,
+      occurrences: calendar.occurrences(from, to),
+      tasks: store.list("tasks").filter((t) => t.date && t.date >= from && t.date <= to),
+      upcoming: calendar.upcoming(45),
+    };
+  });
+  r.get("/api/calendar.ics", ({ res, query }) => {
+    sendText(res, 200, calendar.toIcs({ includeTasks: query.get("tasks") !== "0" }), "text/calendar; charset=utf-8");
+  });
+  r.post("/api/calendar/import", ({ body, origin }) => {
+    const drafts = calendar.parseIcs(body.text);
+    if (!drafts.length) throw new HttpError(400, "No events found in that file.");
+    return { ...calendar.upsertEvents(drafts, { source: String(body.source || "ics").slice(0, 40), origin }), found: drafts.length };
+  });
+  r.get("/api/calendar/events", () => ({ events: store.list("events") }));
+  r.post("/api/calendar/events", ({ body, origin }) => store.create("events", body, origin));
+  r.patch("/api/calendar/events/:id", ({ params, body, origin }) => need(store.update("events", params.id, body, origin), "Event not found."));
+  r.delete("/api/calendar/events/:id", ({ params, origin }) => ({ ok: store.remove("events", params.id, origin) }));
+
+  // ---- library: passages from the user's own books
+  r.get("/api/library", () => library.status());
+  r.post("/api/library/index", () => library.startIndex());
+  r.get("/api/library/spark", ({ query }) =>
+    library.sparkFor({
+      date: dateOr(query.get("date")),
+      taskId: query.get("taskId") || undefined,
+      figure: query.get("figure") || undefined,
+      character: query.get("character") || undefined,
+      again: Number(query.get("again")) || 0,
+    }),
+  );
+  r.get("/api/library/search", ({ query }) => ({ passages: library.search(query.get("q"), { figure: query.get("figure") || undefined }) }));
+  r.get("/api/library/related", ({ query }) => {
+    const taskId = query.get("taskId") || undefined;
+    const { themes } = library.themesFor({ taskId });
+    return {
+      passages: library.retrieve({ query: query.get("q") || "", figure: query.get("figure") || undefined, character: query.get("character") || undefined, themes, limit: 5 }),
+    };
+  });
+  r.post("/api/library/ask", async ({ body }) => {
+    if (!library.ready()) throw new HttpError(400, "Index your library first (Library page).");
+    const question = String(body.question || "").trim();
+    if (!question) throw new HttpError(400, "Write what you're facing first.");
+    const task = body.taskId ? store.get("tasks", body.taskId) : null;
+    const { themes } = library.themesFor({ taskId: body.taskId });
+    const passages = library.retrieve({ query: `${question} ${task?.title || ""}`, figure: body.figure || undefined, character: body.character || undefined, themes, limit: 6 });
+    if (!passages.length) throw new HttpError(400, "No passages matched. Try another figure or wording.");
+    // Only name a figure when the user picked one; otherwise the passages speak for themselves.
+    const fig = body.figure ? library.FIGURES[body.figure]?.name : undefined;
+    const out = await ai.askLibrary({ question, figureName: fig, character: body.character, passages, task });
+    return { ...out, passages };
+  });
+  r.get("/api/sparks", () => ({ sparks: store.list("sparks") }));
+  r.post("/api/sparks", ({ body, origin }) => {
+    const p = body.passageId ? library.passageById(body.passageId) : null;
+    return store.create("sparks", p ? { passageId: p.id, text: p.text, figure: p.figure, book: p.book, page: p.page, character: p.character, ...body } : body, origin);
+  });
+  r.patch("/api/sparks/:id", ({ params, body, origin }) => need(store.update("sparks", params.id, body, origin), "Not found."));
+  r.delete("/api/sparks/:id", ({ params, origin }) => ({ ok: store.remove("sparks", params.id, origin) }));
+
+  // ---- BinusMaya (campus account → calendar)
+  r.get("/api/binusmaya", () => binusmaya.status());
+  r.post("/api/binusmaya/login", () => {
+    // Sign-in can take minutes (Microsoft + MFA), so it runs in the background; status arrives over /api/events.
+    binusmaya.login().catch(() => {});
+    return binusmaya.status();
+  });
+  r.post("/api/binusmaya/fetch", async () => binusmaya.fetchNow());
+  r.post("/api/binusmaya/cancel", () => binusmaya.cancel());
+  r.post("/api/binusmaya/signout", () => {
+    binusmaya.signOut();
+    return binusmaya.status();
+  });
 
   // ---- data
   r.get("/api/export", ({ res }) => {
@@ -565,7 +707,7 @@ export function createHandler({ port }) {
       }
       let status = err instanceof HttpError ? err.status : 500;
       if (err instanceof AiError) status = err.kind === "rate" ? 429 : ["setup", "auth", "model", "request"].includes(err.kind) ? 400 : 502;
-      else if (!(err instanceof HttpError) && /first|Choose|Paste|Add |Connect|can't see|rejected/i.test(err.message)) status = 400;
+      else if (!(err instanceof HttpError) && /first|Choose|Paste|Add |Connect|can't see|rejected|busy|sign in|No books|Couldn't run|pypdf/i.test(err.message)) status = 400;
       if (status >= 500) console.error(`[keel] ${req.method} ${url.pathname}:`, err);
       sendJson(res, status, { error: err.message || "Something went wrong.", kind: err.kind || undefined }, corsHeaders(cors));
     }

@@ -12,6 +12,7 @@
     "build": "vite build",
     "dev": "node scripts/dev.js",
     "mcp": "node server/mcp.js",
+    "desktop": "powershell -NoProfile -ExecutionPolicy Bypass -File desktop/install.ps1",
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {

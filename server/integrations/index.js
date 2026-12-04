@@ -154,7 +154,9 @@ function onChange(evt) {
       configured = mod.configured();
     } catch { /* treat as not configured */ }
     if (!configured) continue;
-    if (["task", "tasks", "day", "focus", "pull"].includes(kind)) for (const d of datesFor(evt)) schedule(id, d, "tasks");
+    if (kind === "idea") {
+      if (id === "obsidian") schedule(id, null, "ideas");
+    } else if (["task", "tasks", "day", "focus", "pull", "event"].includes(kind)) for (const d of datesFor(evt)) schedule(id, d, "tasks");
     else if (kind === "goal" || kind === "temptation") schedule(id, null, "goals");
     else if (kind === "page") schedule(id, null, "pages");
     else if (kind === "data") schedule(id, null, "goals");
@@ -170,6 +172,8 @@ function tick() {
   lastDay = today;
   if (isEnabled("obsidian") && obsidian.configured() && !state.obsidian.running && obsidian.hasExternalChange(today)) {
     runSync("obsidian", { dates: [today] });
+  } else if (isEnabled("obsidian") && obsidian.configured() && !state.obsidian.running && obsidian.inboxChanged()) {
+    runSync("obsidian", { dates: [today], reasons: new Set(["ideas"]) });
   }
   if (isEnabled("notion") && notion.configured() && Date.now() - lastNotionPoll > NOTION_POLL_MS) {
     lastNotionPoll = Date.now();

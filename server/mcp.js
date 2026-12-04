@@ -333,6 +333,185 @@ const TOOLS = [
       return text(lines.length ? lines.join("\n") : `Nothing in Keel matches "${query}".`);
     },
   },
+  {
+    name: "keel_morning_brief",
+    title: "Morning brief",
+    description:
+      "Start the day or answer 'what should I do now?'. Returns today's schedule (classes, events), the nearest deadlines and exams with days left, a suggested 'one thing' for the first deep-work block (with its first step and id), other open tasks, ideas marked for today and how much is waiting in the inbox.",
+    inputSchema: { type: "object", properties: { date: { type: "string", description: "YYYY-MM-DD. Defaults to today." } } },
+    annotations: { readOnlyHint: true },
+    async run({ date }) {
+      const t = await api("GET", `/api/morning/text${date ? `?date=${encodeURIComponent(date)}` : ""}`);
+      return text(t);
+    },
+  },
+  {
+    name: "keel_set_one_thing",
+    title: "Set today's one thing",
+    description:
+      "Commit to the one task for today's first deep-work block, with a tiny physical first step. Keel's Today page then leads with it and its Start button opens a focus timer. Use an id from keel_morning_brief or keel_get_today.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" },
+        first_step: { type: "string", description: "Something they can start in under two minutes, e.g. 'open the notebook and run the first cell'." },
+      },
+      required: ["task_id"],
+    },
+    async run({ task_id, first_step }) {
+      const out = await api("POST", "/api/morning/launch", { taskId: task_id, firstStep: first_step });
+      return text(`Today's one thing: ${out.task?.title}${out.task?.firstStep ? ` (first step: ${out.task.firstStep})` : ""}. It's at the top of Keel's Today page.`);
+    },
+  },
+  {
+    name: "keel_capture_idea",
+    title: "Capture an idea",
+    description:
+      "Put a random idea, interest, thing to try, book or course to look at, question or someday pursuit into Keel's inbox, so it's out of their head without becoming today's work. Keel guesses the life area. Set horizon if they said when (today, week, month, someday).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ideas: { type: "array", items: { type: "string" }, description: "One idea per item." },
+        horizon: { type: "string", enum: ["inbox", "today", "week", "month", "someday"] },
+        area: { type: "string", description: "study, career, mind, social, body, systems or life. Usually leave it to Keel." },
+        notes: { type: "string" },
+      },
+      required: ["ideas"],
+    },
+    async run({ ideas, horizon, area, notes }) {
+      const out = await api("POST", "/api/ideas", { lines: ideas, horizon, area, notes });
+      return text(`Captured ${out.ideas.length}:\n${out.ideas.map((i) => `- ${i.text} [${i.horizon}${i.area ? `, ${i.area}` : ""}]  id=${i.id}`).join("\n")}`);
+    },
+  },
+  {
+    name: "keel_inbox",
+    title: "Read the inbox",
+    description: "List the user's captured ideas, interests and pursuits, grouped by horizon (inbox = unsorted, today, week, month, someday), with life area and id. Use for weekly planning.",
+    inputSchema: { type: "object", properties: { include_done: { type: "boolean" } } },
+    annotations: { readOnlyHint: true },
+    async run({ include_done }) {
+      const [{ ideas }, state] = await Promise.all([api("GET", "/api/ideas"), api("GET", "/api/state")]);
+      const areas = new Map((state.settings.areas || []).map((a) => [a.key, a.label]));
+      const live = ideas.filter((i) => include_done || i.status === "open" || i.status === "doing");
+      if (!live.length) return text("The inbox is empty.");
+      const lines = [];
+      for (const h of ["inbox", "today", "week", "month", "someday"]) {
+        const group = live.filter((i) => i.horizon === h);
+        if (!group.length) continue;
+        lines.push(`## ${h === "inbox" ? "Unsorted" : h}`);
+        for (const i of group) lines.push(`- ${i.text} (${i.kind}${i.area ? `, ${areas.get(i.area) || i.area}` : ""}${i.status !== "open" ? `, ${i.status}` : ""})  id=${i.id}`);
+        lines.push("");
+      }
+      return text(lines.join("\n").trim());
+    },
+  },
+  {
+    name: "keel_update_idea",
+    title: "Update an idea",
+    description: "Move an inbox idea to another horizon, change its area, mark it done or dropped, or turn it into a task on a day (to_task_date).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        horizon: { type: "string", enum: ["inbox", "today", "week", "month", "someday"] },
+        area: { type: ["string", "null"] },
+        status: { type: "string", enum: ["open", "doing", "done", "dropped"] },
+        text: { type: "string" },
+        notes: { type: "string" },
+        to_task_date: { type: "string", description: "YYYY-MM-DD: create a task from this idea on that day." },
+      },
+      required: ["id"],
+    },
+    async run({ id, to_task_date, ...patch }) {
+      if (Object.keys(patch).length) await api("PATCH", `/api/ideas/${encodeURIComponent(id)}`, patch);
+      if (to_task_date) {
+        const out = await api("POST", `/api/ideas/${encodeURIComponent(id)}/task`, { date: to_task_date });
+        return text(`Made it a task on ${out.task.date}: ${out.task.title}  id=${out.task.id}`);
+      }
+      return text("Updated.");
+    },
+  },
+  {
+    name: "keel_add_event",
+    title: "Add a calendar event",
+    description: "Add a class, exam, deadline, meeting or reminder to Keel's calendar. Deadlines and exams show up in the morning brief with days left.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        date: { type: "string", description: "YYYY-MM-DD" },
+        start: { type: "string", description: "HH:MM 24-hour (optional; for a deadline, the time it's due)" },
+        end: { type: "string", description: "HH:MM 24-hour (optional)" },
+        kind: { type: "string", enum: ["event", "class", "deadline", "exam", "reminder"] },
+        course: { type: "string" },
+        location: { type: "string" },
+        notes: { type: "string" },
+        weekly_until: { type: "string", description: "YYYY-MM-DD: repeat weekly until this date." },
+      },
+      required: ["title", "date"],
+    },
+    async run({ weekly_until, ...e }) {
+      const ev = await api("POST", "/api/calendar/events", { ...e, ...(weekly_until ? { repeat: "weekly", until: weekly_until } : {}) });
+      return text(`Added ${ev.kind}: ${ev.title} on ${ev.date}${ev.start ? ` at ${ev.start}` : ""}  id=${ev.id}`);
+    },
+  },
+  {
+    name: "keel_calendar",
+    title: "Read the calendar",
+    description: "Classes, events, deadlines, exams and dated tasks between two dates (default: the next 14 days), plus deadlines coming up.",
+    inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } } },
+    annotations: { readOnlyHint: true },
+    async run({ from, to }) {
+      const today = (await api("GET", "/api/health")).today;
+      const f = from || today;
+      const t = to || new Date(new Date(`${f}T00:00:00`).getTime() + 14 * 86400000).toISOString().slice(0, 10);
+      const c = await api("GET", `/api/calendar?from=${f}&to=${t}`);
+      const byDay = new Map();
+      const add = (d, line) => byDay.set(d, [...(byDay.get(d) || []), line]);
+      for (const e of c.occurrences) add(e.occurrence, `${e.start ? `${e.start}${e.end ? `–${e.end}` : ""} ` : ""}${e.kind === "deadline" ? "DUE: " : e.kind === "exam" ? "EXAM: " : ""}${e.title}${e.location ? ` (${e.location})` : ""}  id=${e.id}`);
+      for (const x of c.tasks) add(x.date, `${box(x)} ${x.title}  id=${x.id}`);
+      const days = [...byDay.keys()].sort();
+      const lines = days.length ? days.flatMap((d) => [`## ${d}`, ...byDay.get(d), ""]) : [`Nothing on the calendar from ${f} to ${t}.`];
+      if (c.upcoming.length) lines.push("Coming up:", ...c.upcoming.slice(0, 8).map((u) => `- ${u.title} (${u.kind}, ${u.date}, ${u.daysLeft} days left)`));
+      return text(lines.join("\n").trim());
+    },
+  },
+  {
+    name: "keel_library",
+    title: "Passages from the user's books",
+    description:
+      "When the user is stuck, anxious, unmotivated or asks what Jung, Dostoevsky (or a character like Alyosha or Raskolnikov), Nietzsche, Piaget, Peterson, Kierkegaard or the Stoics would say: returns relevant passages from books they own, with book and page. Quote only from these, name the book, never invent quotations, and turn it into one small action.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        facing: { type: "string", description: "What they're facing or asking, in a sentence." },
+        figure: { type: "string", enum: ["jung", "dostoevsky", "nietzsche", "piaget", "peterson", "kierkegaard", "frankl", "neumann", "stoics", "tolstoy", "campbell", "craft"] },
+        character: { type: "string", description: "A character, e.g. Alyosha, Raskolnikov, Prince Myshkin, Zarathustra." },
+        limit: { type: "integer", minimum: 1, maximum: 10 },
+      },
+      required: ["facing"],
+    },
+    annotations: { readOnlyHint: true },
+    async run({ facing, figure, character, limit = 5 }) {
+      const q = new URLSearchParams({ q: facing });
+      if (figure) q.set("figure", figure);
+      let { passages } = await api("GET", `/api/library/search?${q}`);
+      if (passages.length < limit) {
+        // Fall back to theme-aware retrieval through the spark endpoint, a few draws.
+        const seen = new Set(passages.map((p) => p.id));
+        for (let i = 0; i < limit * 2 && passages.length < limit; i++) {
+          const s = await api("GET", `/api/library/spark?again=${Date.now() + i}${figure ? `&figure=${figure}` : ""}${character ? `&character=${encodeURIComponent(character)}` : ""}`);
+          if (s.passage && !seen.has(s.passage.id)) {
+            seen.add(s.passage.id);
+            passages.push(s.passage);
+          }
+        }
+      }
+      passages = passages.slice(0, limit);
+      if (!passages.length) return text("The library isn't indexed yet, or nothing matched. The user can index it from Keel's Library page.", { isError: true });
+      return text(passages.map((p, i) => `[${i + 1}] ${p.figureName} — ${p.book}, ${p.unit === "section" ? "section" : "p."} ${p.page}${p.character ? ` (${p.character})` : ""}\n${p.text}`).join("\n\n"));
+    },
+  },
 ];
 
 // ------------------------------------------------------------------ resources & prompts

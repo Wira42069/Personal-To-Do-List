@@ -16,9 +16,13 @@ import PageView from "./views/PageView.jsx";
 import Connections from "./views/Connections.jsx";
 import Settings from "./views/Settings.jsx";
 import ThinkingCorner from "./views/ThinkingCorner.jsx";
+import Inbox, { CaptureBox } from "./views/Inbox.jsx";
+import Calendar from "./views/Calendar.jsx";
+import Library from "./views/Library.jsx";
+import { Modal } from "./components/ui.jsx";
 import { navigate, storageGet, useNow, useRoute } from "./lib.js";
 
-const TITLES = { today: "Today", think: "Thinking Corner", "north-star": "North Star", tasks: "All tasks", journal: "Journal", connections: "Connections", settings: "Settings" };
+const TITLES = { today: "Today", inbox: "Inbox", calendar: "Calendar", library: "Library", think: "Thinking Corner", "north-star": "North Star", tasks: "All tasks", journal: "Journal", connections: "Connections", settings: "Settings" };
 
 export default function App() {
   const { state, loadError, connected, ui, setUi } = useKeel();
@@ -64,6 +68,9 @@ export default function App() {
       } else if (e.altKey && e.key.toLowerCase() === "g") {
         e.preventDefault();
         setUi({ grounding: {} });
+      } else if (e.altKey && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        setUi({ quickCapture: true });
       } else if (e.altKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
         navigate("/today");
@@ -104,6 +111,15 @@ export default function App() {
   switch (route.name) {
     case "north-star":
       view = <NorthStar />;
+      break;
+    case "inbox":
+      view = <Inbox />;
+      break;
+    case "calendar":
+      view = <Calendar />;
+      break;
+    case "library":
+      view = <Library />;
       break;
     case "think":
       view = <ThinkingCorner id={route.id} />;
@@ -152,9 +168,21 @@ export default function App() {
       {ui.grounding && <Grounding key={ui.grounding.pull?.id || "manual"} />}
       {ui.palette && <CommandPalette />}
       {ui.importOpen && <ImportDialog />}
+      {ui.quickCapture && <QuickCapture onClose={() => setUi({ quickCapture: false })} />}
       {!state.settings.onboarded && <Onboarding />}
       <Reminders />
       <Toasts />
     </div>
+  );
+}
+
+/** Alt+I from anywhere: catch an idea into the inbox without leaving what you're doing. */
+function QuickCapture({ onClose }) {
+  return (
+    <Modal onClose={onClose} labelledBy="qc-title">
+      <h2 id="qc-title" className="composer-label">Catch it</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>It goes to your inbox. Sort it later.</p>
+      <CaptureBox autoFocus onDone={onClose} />
+    </Modal>
   );
 }

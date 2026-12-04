@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Bot, Check, ClipboardCopy, ClipboardPaste, Copy, ExternalLink, FolderSync, Globe, KeyRound, MessagesSquare, NotebookTabs, Plus, RefreshCw, ScrollText, Terminal, Trash2, Webhook,
+  Bot, Check, ClipboardCopy, GraduationCap, Sparkle, ClipboardPaste, Copy, ExternalLink, FolderSync, Globe, KeyRound, MessagesSquare, NotebookTabs, Plus, RefreshCw, ScrollText, Terminal, Trash2, Webhook,
 } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { Field, LazyInput, Switch } from "../components/ui.jsx";
@@ -15,6 +15,8 @@ const KEY_URL = {
   mistral: ["https://console.mistral.ai/api-keys", "Mistral console"],
   deepseek: ["https://platform.deepseek.com/api_keys", "DeepSeek platform"],
   ollama: ["https://ollama.com/download", "ollama.com (install, then run: ollama pull llama3.2)"],
+  claudecode: ["https://claude.com/claude-code", "Claude Code (install it, run claude once and sign in with your Claude account)"],
+  antigravity: ["https://antigravity.google", "antigravity.google (install the CLI, run agy once and sign in)"],
 };
 const KEY_PLACEHOLDER = { claude: "sk-ant-…", openai: "sk-…", gemini: "AIza…", openrouter: "sk-or-…", deepseek: "sk-…", cloudflare: "Workers AI API token", mistral: "Mistral API key" };
 
@@ -165,7 +167,7 @@ function AiPanel() {
           )}
           {p.keyFromEnv && <div className="field-hint">Using the key from your environment variables.</div>}
           <div className="field-hint">
-            {p.needsKey ? "Get one from" : "Runs on your own computer, no key needed. Get it from"}{" "}
+            {p.needsKey ? "Get one from" : viewing === "antigravity" ? "Uses your Google AI Pro plan through the Antigravity CLI you're signed in to, no key needed. Get it from" : viewing === "claudecode" ? "Uses your Claude Pro plan through Claude Code, which you're signed in to. No key and no API bill. Get it from" : "Runs on your own computer, no key needed. Get it from"}{" "}
             <a href={KEY_URL[viewing][0]} target="_blank" rel="noreferrer">
               {KEY_URL[viewing][1]} <ExternalLink size={11} />
             </a>
@@ -175,6 +177,23 @@ function AiPanel() {
             <Field label="Account ID" hint="On your Cloudflare dashboard's overview page, under API.">
               <LazyInput value={state.settings.ai.cloudflare?.accountId} placeholder="32-character account ID" onSave={(accountId) => actions.updateSettings({ ai: { cloudflare: { accountId: accountId.trim() } } })} />
             </Field>
+          )}
+          {viewing === "claudecode" && (
+            <>
+              <Field label="Claude Code" hint="Leave empty to find claude where it normally installs.">
+                <LazyInput value={state.settings.ai.claudecode?.path} placeholder="…\.local\bin\claude.exe" onSave={(v) => actions.updateSettings({ ai: { claudecode: { path: v.trim() } } })} />
+              </Field>
+              <div className="field-hint">Haiku is the quickest and lightest on your plan's limits; Sonnet and Opus think harder. Keel turns off Claude's tools and keeps these requests out of your Claude Code history.</div>
+            </>
+          )}
+          {viewing === "antigravity" && (
+            <>
+              <Field label="Antigravity CLI" hint="Leave empty to find agy where it normally installs.">
+                <LazyInput value={state.settings.ai.antigravity?.path} placeholder="…\AppData\Local\agy\bin\agy.exe" onSave={(v) => actions.updateSettings({ ai: { antigravity: { path: v.trim() } } })} />
+              </Field>
+              <div className="field-hint">Hydrogen and Neon are the strongest; Carbon is quicker. Each answer takes a few seconds longer than an API because the CLI starts fresh every time.</div>
+              <Switch checked={Boolean(state.settings.ai.antigravity?.keepHistory)} onChange={(keepHistory) => actions.updateSettings({ ai: { antigravity: { keepHistory } } })} label="Keep Keel's requests in my Antigravity history" />
+            </>
           )}
           {viewing === "ollama" && (
             <Field label="Ollama address" hint="Where Ollama listens. The default works for a normal install.">
@@ -188,9 +207,9 @@ function AiPanel() {
               <button className="btn" disabled={!p.ready || Boolean(busy)} onClick={loadModels}>{busy === "models" ? "Loading…" : "Load models"}</button>
             </div>
           </Field>
-          {viewing === "claude" && (
-            <Field label="Thinking effort" hint="Higher effort plans more carefully and costs a little more.">
-              <select className="select" style={{ width: "auto" }} value={state.settings.ai.claude.effort || "medium"} onChange={(e) => actions.updateSettings({ ai: { claude: { effort: e.target.value } } })}>
+          {(viewing === "claude" || viewing === "claudecode") && (
+            <Field label="Thinking effort" hint={viewing === "claude" ? "Higher effort plans more carefully and costs a little more." : "Higher effort plans more carefully and uses more of your plan's limit."}>
+              <select className="select" style={{ width: "auto" }} value={state.settings.ai[viewing]?.effort || "medium"} onChange={(e) => actions.updateSettings({ ai: { [viewing]: { effort: e.target.value } } })}>
                 {["low", "medium", "high"].map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}
               </select>
             </Field>
@@ -278,6 +297,137 @@ function McpPanel() {
           </details>
         </>
       )}
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------ agents: Claude CLI, T3 Code, OpenMausBot
+
+function AgentsPanel() {
+  const { actions, toast } = useKeel();
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(null);
+  useEffect(() => {
+    actions.call("get", "/api/agents").then(setSt);
+  }, [actions]);
+  const install = async (target) => {
+    setBusy(target);
+    const r = await actions.call("post", "/api/agents/install", { target });
+    setBusy(null);
+    if (r) {
+      setSt(r.status);
+      toast(r.message);
+    }
+  };
+  const ready = st?.claudeCode.installed && st?.skill.installed;
+  return (
+    <Panel
+      icon={Sparkle}
+      title="Claude CLI, T3 Code and OpenMausBot"
+      desc="One setup for all three: they share Claude's user-level tools and skills."
+      status={ready ? <span className="pill ok"><span className="dot" />Set up</span> : null}
+    >
+      <p>
+        T3 Code and OpenMausBot run Claude Code underneath, and both read the MCP servers and skills you add to Claude Code at user level. Adding Keel there once lets
+        all three answer "what should I do this morning?", catch ideas into your inbox, add deadlines to your calendar and pull passages from your library.
+      </p>
+      {!st ? (
+        <p className="muted">Checking…</p>
+      ) : (
+        <>
+          <div className="setting-row">
+            <div>
+              <div className="title">Keel tools in Claude Code (user scope)</div>
+              <div className="desc">{st.claudeCode.cli ? `Uses ${st.claudeCode.cli}` : "The claude command wasn't found. Run this in a terminal:"}</div>
+              {!st.claudeCode.cli && <pre className="code">{st.command}</pre>}
+            </div>
+            <button className="btn" disabled={busy === "claude-code" || !st.claudeCode.cli} onClick={() => install("claude-code")}>
+              {st.claudeCode.installed ? <><Check size={14} /> Added</> : busy === "claude-code" ? "Adding…" : "Add Keel"}
+            </button>
+          </div>
+          <div className="setting-row">
+            <div>
+              <div className="title">Keel skill</div>
+              <div className="desc">Tells Claude when and how to use Keel: morning brief, capturing ideas, deadlines, motivation from your books. {st.skill.file}</div>
+            </div>
+            <button className="btn" disabled={busy === "skill"} onClick={() => install("skill")}>
+              {st.skill.installed ? (st.skill.current ? <><Check size={14} /> Installed</> : "Update skill") : "Install skill"}
+            </button>
+          </div>
+          <div className="status-line">
+            <span>T3 Code: {st.t3.installed ? "found" : "not found"}</span>
+            <span>
+              OpenMausBot: {st.openmausbot.installed ? (st.openmausbot.readsClaudeMcp ? "found, reads Claude's tools" : "found, but its Claude tools setting is off") : "not found"}
+            </span>
+            <span>Codex (for T3's Codex threads): {st.codex.installed ? "added" : "add it in the panel above"}</span>
+          </div>
+          <p className="small muted">Start a new session in each app after adding. Nothing here sends your data anywhere; the apps talk to Keel on this computer.</p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------ BinusMaya
+
+function BinusMayaPanel() {
+  const { state, actions, toast } = useKeel();
+  const bm = state.binusmaya || {};
+  const c = state.settings.integrations.binusmaya || {};
+  const [busy, setBusy] = useState(false);
+  const login = async () => {
+    const r = await actions.call("post", "/api/binusmaya/login", {});
+    if (r) toast("An Edge window is opening. Sign in there (Microsoft and MFA as usual). Keel closes it when you're in.", { duration: 9000 });
+    actions.refreshIntegrations();
+  };
+  const fetchNow = async () => {
+    setBusy(true);
+    const r = await actions.call("post", "/api/binusmaya/fetch", {});
+    setBusy(false);
+    if (r) toast(r.message, { duration: 8000 });
+    actions.refresh();
+  };
+  return (
+    <Panel
+      icon={GraduationCap}
+      title="BinusMaya"
+      desc="Your classes, exams and assignment deadlines, in Keel's calendar and morning launch."
+      status={bm.lastError ? <span className="pill err"><span className="dot" />Needs attention</span> : bm.configured ? <span className="pill ok"><span className="dot" />Signed in</span> : <span className="pill"><span className="dot" />Not set up</span>}
+      toggle={<Switch checked={Boolean(c.enabled)} onChange={(v) => actions.updateSettings({ integrations: { binusmaya: { enabled: v } } })} label={<span className="sr-only">Refresh BinusMaya automatically</span>} disabled={!bm.configured} />}
+    >
+      <p>
+        BinusMaya has no public API, so Keel opens it the way you do: in a browser window where you sign in yourself. Keel keeps that sign-in in its own browser profile (in Keel's
+        data folder) and never sees your password. After that it quietly reads your schedule and deadlines every few hours while this switch is on.
+      </p>
+      {bm.running === "login" && <div className="callout">{bm.message || "Waiting for you to sign in in the Edge window…"} If the window is gone or stuck, press Cancel.</div>}
+      <div className="row wrap">
+        <button className="btn primary" onClick={login} disabled={Boolean(bm.running)}>
+          {bm.configured ? "Sign in again" : "Sign in to BinusMaya"}
+        </button>
+        <button className="btn" onClick={fetchNow} disabled={!bm.configured || busy || Boolean(bm.running)}>
+          <RefreshCw size={14} /> {busy || bm.running === "fetch" ? "Reading…" : "Read my schedule now"}
+        </button>
+        {bm.running && (
+          <button className="btn ghost" onClick={() => actions.call("post", "/api/binusmaya/cancel", {}).then(() => actions.refreshIntegrations())}>
+            Cancel
+          </button>
+        )}
+        {bm.configured && (
+          <button className="btn ghost" onClick={() => actions.call("post", "/api/binusmaya/signout", {}).then(() => actions.refresh())}>
+            Forget sign-in
+          </button>
+        )}
+      </div>
+      <div className="status-line">
+        {bm.events ? <span>{bm.events} items in your calendar from BinusMaya</span> : null}
+        {bm.lastFetch && <span>Last read {timeAgo(bm.lastFetch)}</span>}
+        {bm.lastResult && <span>{bm.lastResult}</span>}
+        {bm.lastError && <span className="pill err">{bm.lastError}</span>}
+      </div>
+      <Field label="Python with Playwright" hint="Keel uses your Bimay-sync project's Python by default, since it already has Playwright.">
+        <LazyInput className="field" value={c.python || ""} placeholder={bm.python} onSave={(python) => actions.updateSettings({ integrations: { binusmaya: { python } } })} />
+      </Field>
+      <p className="small muted">You can also import any .ics calendar file from the Calendar page.</p>
     </Panel>
   );
 }
@@ -689,6 +839,8 @@ export default function Connections() {
       <h1 className="page-title">Connections</h1>
       <p className="page-sub">Write your day once. Keel carries it into the tools you already use, and lets your AI assistants see what you're steering toward.</p>
       <AiPanel />
+      <BinusMayaPanel />
+      <AgentsPanel />
       <McpPanel />
       <ChatAppsPanel />
       <ObsidianPanel />
