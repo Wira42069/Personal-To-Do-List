@@ -140,6 +140,26 @@ export default function Settings() {
         <Switch checked={s.focus.chime} onChange={(chime) => set({ focus: { chime } })} />
       </Row>
 
+      <div className="section-title">Morning launch</div>
+      <Row title="Open each day with the morning launch" desc="Today starts with your schedule, nearest deadlines and one thing to begin with.">
+        <Switch checked={s.morning?.enabled !== false} onChange={(enabled) => set({ morning: { enabled } })} />
+      </Row>
+      <Row title="Show it until" desc="After this time Today opens normally (you can still open the launch by hand).">
+        <input className="field" type="time" value={s.morning?.until || "13:00"} onChange={(e) => set({ morning: { until: e.target.value } })} aria-label="Morning launch until" />
+      </Row>
+      <Row title="Deep work block" desc="The length of the main Start button.">
+        <select className="select" value={s.morning?.deepWorkMinutes || 50} onChange={(e) => set({ morning: { deepWorkMinutes: Number(e.target.value) } })}>
+          {[25, 45, 50, 60, 75, 90, 120].map((m) => (
+            <option key={m} value={m}>
+              {m} minutes
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row title="A passage from your books" desc="One passage from your Library, chosen for your one thing. Only in the morning launch, never as a pop-up.">
+        <Switch checked={s.morning?.spark !== false} onChange={(spark) => set({ morning: { spark } })} />
+      </Row>
+
       <div className="section-title">Your data</div>
       <Row title="Stored in" desc={state.dataFile}>
         <a className="btn" href="/api/export" download>

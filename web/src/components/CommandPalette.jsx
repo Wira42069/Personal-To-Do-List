@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  BookOpen, ClipboardCopy, ClipboardPaste, Compass, FileText, ListChecks, Moon, PenLine, Play, Plug, RefreshCw, Settings, Sun, Waves, FilePlus,
+  BookOpen, CalendarDays, Inbox, Library, ClipboardCopy, ClipboardPaste, Compass, FileText, ListChecks, Moon, PenLine, Play, Plug, RefreshCw, Settings, Sun, Waves, FilePlus,
 } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { copyText, cx, navigate } from "../lib.js";
@@ -18,6 +18,7 @@ export default function CommandPalette() {
     const dark = document.documentElement.getAttribute("data-theme") === "dark" || (!document.documentElement.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
     const base = [
       { group: "Do", label: "Write my day", icon: PenLine, run: () => { navigate("/today"); setUi({ composerOpen: Date.now() }); } },
+      { group: "Do", label: "Catch an idea", icon: Inbox, hint: "Alt I", run: () => setUi({ quickCapture: true }) },
       { group: "Do", label: "Feeling a pull?", icon: Waves, hint: "Alt G", run: () => setUi({ grounding: {} }) },
       next && { group: "Do", label: `Focus on "${next.title}"`, icon: Play, run: () => setUi({ focus: { taskId: next.id } }) },
       { group: "Do", label: "New page", icon: FilePlus, run: async () => { const p = await actions.createPage({ title: "" }); if (p) navigate(`/page/${p.id}`); } },
@@ -26,6 +27,9 @@ export default function CommandPalette() {
       { group: "Do", label: "Sync everything now", icon: RefreshCw, run: async () => { const r = await actions.call("post", "/api/sync"); if (r) toast("Synced."); } },
       { group: "Do", label: dark ? "Use light theme" : "Use dark theme", icon: dark ? Sun : Moon, run: () => actions.updateSettings({ theme: dark ? "light" : "dark" }) },
       { group: "Go to", label: "Today", icon: Sun, run: () => navigate("/today") },
+      { group: "Go to", label: "Inbox", icon: Inbox, run: () => navigate("/inbox") },
+      { group: "Go to", label: "Calendar", icon: CalendarDays, run: () => navigate("/calendar") },
+      { group: "Go to", label: "Library", icon: Library, run: () => navigate("/library") },
       { group: "Go to", label: "North Star", icon: Compass, run: () => navigate("/north-star") },
       { group: "Go to", label: "All tasks", icon: ListChecks, run: () => navigate("/tasks") },
       { group: "Go to", label: "Journal", icon: BookOpen, run: () => navigate("/journal") },

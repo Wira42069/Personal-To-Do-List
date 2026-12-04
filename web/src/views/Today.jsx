@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ClipboardCopy, Compass, Lightbulb, ListOrdered, PenLine, Sparkles } from "lucide-react";
 import Sharpen from "../components/Sharpen.jsx";
+import MorningLaunch, { DayShape, OneThingBar } from "../components/Morning.jsx";
 import { startThought } from "./ThinkingCorner.jsx";
 import { useKeel } from "../store.jsx";
 import Bearing from "../components/Bearing.jsx";
 import Composer from "../components/Composer.jsx";
 import TaskList, { AddTaskRow } from "../components/TaskList.jsx";
 import { LazyInput } from "../components/ui.jsx";
-import { copyText, cx, dayOf, fmtMin, longDate, plural, relDay, useNow, visionOf } from "../lib.js";
+import { copyText, cx, dayOf, fmtMin, longDate, occurrences, plural, relDay, storageGet, storageSet, upcomingDue, useNow, visionOf } from "../lib.js";
 
 const FEELINGS = ["steady", "focused", "unhurried", "brave", "light", "kind to myself"];
 const WAVES = ["Rough", "Choppy", "Even", "Good", "Wonderful"];
@@ -152,6 +153,7 @@ export default function Today() {
   const [sharpenOpen, setSharpenOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [reflectOpen, setReflectOpen] = useState(false);
+  const [launchHidden, setLaunchHidden] = useState(() => storageGet("keel.launchHidden", null));
   const date = today;
   const day = state.days[date] || { reflection: {} };
   const tasks = useMemo(() => state.tasks.filter((t) => t.date === date).sort((a, b) => a.order - b.order), [state.tasks, date]);
@@ -164,7 +166,18 @@ export default function Today() {
   const focusMin = state.focus.filter((f) => dayOf(f.startedAt, state.settings.dayStartsAt) === date).reduce((a, f) => a + (f.minutes || 0), 0);
   const nowHm = new Date().toTimeString().slice(0, 5);
   const showReflection = reflectOpen || day.reflectedAt || nowHm >= state.settings.reflection.time || (tasks.length > 0 && !open.length);
-  const showComposer = composerOpen || !tasks.length;
+  const m = state.settings.morning || {};
+  const morningNow = nowHm < (m.until || "13:00");
+  const [launchForced, setLaunchForced] = useState(false);
+  const showLaunch = m.enabled !== false && ((!day.launchedAt && morningNow && launchHidden !== date) || launchForced);
+  const hideLaunch = () => {
+    storageSet("keel.launchHidden", date);
+    setLaunchHidden(date);
+    setLaunchForced(false);
+  };
+  const schedule = useMemo(() => occurrences(state.events || [], date, date), [state.events, date]);
+  const upcoming = useMemo(() => upcomingDue(state.events || [], state.goals, date, 30), [state.events, state.goals, date]);
+  const showComposer = !showLaunch && (composerOpen || !tasks.length);
 
   useEffect(() => {
     if (ui.composerOpen) setComposerOpen(true);
@@ -188,6 +201,28 @@ export default function Today() {
           <ClipboardCopy size={17} />
         </button>
       </div>
+
+      {showLaunch ? (
+        <MorningLaunch
+          date={date}
+          onClose={hideLaunch}
+          onPlanFirst={() => {
+            hideLaunch();
+            setComposerOpen(true);
+            setFocusTick((t) => t + 1);
+          }}
+        />
+      ) : (
+        <>
+          <OneThingBar date={date} />
+          <DayShape schedule={schedule} upcoming={upcoming} compact />
+          {m.enabled !== false && !day.launchedAt && (
+            <button className="link-btn small" style={{ marginBottom: 10 }} onClick={() => setLaunchForced(true)}>
+              Open the morning launch
+            </button>
+          )}
+        </>
+      )}
 
       <Bearing tasks={tasks} goals={state.goals} focusMin={focusMin} />
 

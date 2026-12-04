@@ -197,3 +197,47 @@ export function notify(title, body) {
   }
   return false;
 }
+
+// ---------- calendar ----------
+export function daysBetween(a, b) {
+  return Math.round((parseKey(b) - parseKey(a)) / 86400000);
+}
+
+/** Event occurrences between two dates (inclusive), with weekly repeats expanded. Mirrors server/calendar.js. */
+export function occurrences(events = [], from, to) {
+  const out = [];
+  for (const e of events) {
+    if (e.repeat !== "weekly") {
+      if (e.date >= from && e.date <= to) out.push({ ...e, occurrence: e.date });
+      continue;
+    }
+    const last = e.until && e.until < to ? e.until : to;
+    let d = e.date;
+    if (d < from) d = addDays(d, Math.ceil(daysBetween(d, from) / 7) * 7);
+    const skip = new Set(e.ext?.skip || []);
+    for (; d <= last; d = addDays(d, 7)) if (!skip.has(d)) out.push({ ...e, occurrence: d });
+  }
+  return out.sort((a, b) => (a.occurrence === b.occurrence ? ((a.start || "") < (b.start || "") ? -1 : 1) : a.occurrence < b.occurrence ? -1 : 1));
+}
+
+/** Deadlines, exams and goal target dates in the next `days` days, nearest first. */
+export function upcomingDue(events = [], goals = [], from, days = 30) {
+  const to = addDays(from, days);
+  const items = occurrences(events, from, to)
+    .filter((e) => (e.kind === "deadline" || e.kind === "exam") && !e.done)
+    .map((e) => ({ type: "event", id: e.id, title: e.title, date: e.occurrence, kind: e.kind, goalId: e.goalId, daysLeft: daysBetween(from, e.occurrence) }));
+  for (const g of goals) {
+    if (g.archived || !g.targetDate || g.targetDate < from || g.targetDate > to) continue;
+    if (items.some((i) => i.goalId === g.id && i.date === g.targetDate)) continue;
+    items.push({ type: "goal", id: g.id, title: g.title, date: g.targetDate, kind: "goal", goalId: g.id, daysLeft: daysBetween(from, g.targetDate) });
+  }
+  return items.sort((a, b) => a.daysLeft - b.daysLeft);
+}
+
+export const EVENT_KINDS = [
+  { id: "class", label: "Class" },
+  { id: "deadline", label: "Deadline" },
+  { id: "exam", label: "Exam" },
+  { id: "event", label: "Event" },
+  { id: "reminder", label: "Reminder" },
+];

@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { AiError } from "./errors.js";
 
 export const id = "claude";
-export const label = "Claude";
+export const label = "Claude API";
 export const defaultModel = "claude-opus-5-5";
 
 // Models that accept output_config.effort.

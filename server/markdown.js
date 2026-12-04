@@ -1,6 +1,7 @@
 // Markdown renderings shared by Obsidian, folder export, Google and the AI "context pack".
 import * as store from "./store.js";
 import { longDate, fmtMinutes, sanitizeFileName, addDays } from "./util.js";
+import { agenda, upcoming } from "./calendar.js";
 
 export const goalNoteName = (g) => sanitizeFileName(g.title, "Goal");
 
@@ -46,6 +47,14 @@ export function dayBody(date, { wiki = false, ids = null } = {}) {
   const out = [];
   if (day.intention) out.push(`**Today I want to feel:** ${day.intention}`);
   if (day.anchor) out.push(day.anchor);
+  const one = day.oneThingId ? store.get("tasks", day.oneThingId) : null;
+  if (one) out.push(`**One thing:** ${one.title}${one.firstStep ? ` (start with: ${one.firstStep})` : ""}`);
+  const sched = agenda(date);
+  if (sched.length) {
+    out.push(`**Schedule:** ${sched.map((e) => `${e.start ? `${e.start} ` : ""}${e.title}${e.location ? ` (${e.location})` : ""}`).join(" · ")}`);
+  }
+  const due = upcoming(14, date).slice(0, 4);
+  if (due.length) out.push(`**Coming up:** ${due.map((u) => `${u.title} (${u.daysLeft === 0 ? "today" : `${u.daysLeft}d`})`).join(" · ")}`);
   if (tasks.length) {
     out.push(
       tasks
