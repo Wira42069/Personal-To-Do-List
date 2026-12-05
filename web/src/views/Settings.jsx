@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { LazyInput, Switch } from "../components/ui.jsx";
+import WidgetSettings from "../components/WidgetSettings.jsx";
 
 const PALETTES = [
   { id: "obsidian", name: "Obsidian", desc: "Black and purple", paper: "#1e1e1e", side: "#161616", accent: "#8b6cef", star: "#c58af9" },
@@ -159,6 +160,8 @@ export default function Settings() {
       <Row title="A passage from your books" desc="One passage from your Library, chosen for your one thing. Only in the morning launch, never as a pop-up.">
         <Switch checked={s.morning?.spark !== false} onChange={(spark) => set({ morning: { spark } })} />
       </Row>
+
+      <WidgetSettings />
 
       <div className="section-title">Your data</div>
       <Row title="Stored in" desc={state.dataFile}>

@@ -19,14 +19,26 @@ import ThinkingCorner from "./views/ThinkingCorner.jsx";
 import Inbox, { CaptureBox } from "./views/Inbox.jsx";
 import Calendar from "./views/Calendar.jsx";
 import Library from "./views/Library.jsx";
+import WidgetWindow from "./views/WidgetWindow.jsx";
+import StickyWindow from "./views/StickyWindow.jsx";
 import { Modal } from "./components/ui.jsx";
 import { navigate, storageGet, useNow, useRoute } from "./lib.js";
 
 const TITLES = { today: "Today", inbox: "Inbox", calendar: "Calendar", library: "Library", think: "Thinking Corner", "north-star": "North Star", tasks: "All tasks", journal: "Journal", connections: "Connections", settings: "Settings" };
 
 export default function App() {
-  const { state, loadError, connected, ui, setUi } = useKeel();
   const route = useRoute();
+
+  // Standalone desktop widget and context sticky note windows run outside the main Keel shell
+  // and render immediately even if Keel's server is offline (using cached settings).
+  if (route.name === "widget") return <WidgetWindow />;
+  if (route.name === "sticky") return <StickyWindow initialId={route.id} />;
+
+  return <MainApp route={route} />;
+}
+
+function MainApp({ route }) {
+  const { state, loadError, connected, ui, setUi } = useKeel();
   useNow(60_000);
 
   // Palette and light/dark mode from settings (also cached for the pre-paint script in theme.js).

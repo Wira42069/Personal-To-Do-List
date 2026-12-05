@@ -30,7 +30,16 @@ Requires Node.js 20.19 or newer.
 
 Run `npm run desktop` once (or `powershell -ExecutionPolicy Bypass -File desktop\install.ps1`). It puts **Keel** on your Desktop and in the Start menu. Opening it starts Keel quietly in the background if it isn't running and shows it in its own Edge window, with no tabs or address bar. Right-click it on the taskbar to pin it.
 
-Closing the window leaves Keel running so your syncs keep working. **Stop Keel** in the Start menu saves everything and stops it. Add `-StartAtLogin` to start Keel in the background when you sign in to Windows, or `-Remove` to take the shortcuts away. If it won't start, the reason is in `data\server.log`.
+Closing the window leaves Keel running so your syncs keep working. **Stop Keel** in the Start menu saves everything and stops it. Add `-StartAtLogin` to start Keel in the background when you sign in to Windows, `-StartWidgetAtLogin` to also launch the floating Clock / Stopwatch widget at sign-in, or `-Remove` to take the shortcuts away. If it won't start, the reason is in `data\server.log`.
+
+### Floating Clock / Stopwatch Widget & Context Sticky Notes
+
+Run **`npm run widget`** or double-click **`Keel Widget`** (created by `desktop\install.ps1`, or `desktop\Keel Widget.vbs`). It runs as a **separate independent instance** from the main Keel app—draggable, resizable, closeable, and working even when Keel's server isn't running yet.
+
+- **Clock & Stopwatch:** Switch in 1 click between a crisp floating clock and a stopwatch (or press `Alt+Shift+S` from anywhere), with hover-only controls and optional live Deep Focus countdown.
+- **Open Keel directly:** Click the compass button on the widget (or right-click → *Open Keel* / *Widget Settings…*) to open Keel straight away.
+- **Opt-in Context Sticky Notes:** Toggle sticky notes on from the widget or **Settings → Desktop clock widget**, then press `Alt+Shift+K` (or click `+`) in any app, browser tab, Google Doc, or thread to attach a Markdown + clickable-checkbox sticky note that auto-pops silently without stealing focus. Checking off items or settling a flow feeds directly into Today's **Active flows** & **Morning Momentum**, and starting a Deep Focus session automatically silences surface pop-ups.
+- **Live UI customizer:** Open **Settings → Desktop clock widget** for a live interactive preview with surface styles (*Frosted pill*, *Minimal card*, *Floating text*), Keel palette sync or custom colours/presets, transparency, idle dimming, size, roundness, and typography.
 
 ## A day with Keel
 

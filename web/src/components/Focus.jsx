@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Pause, Play, Waves, X } from "lucide-react";
+import { Bookmark, Check, ChevronDown, ChevronRight, Inbox, Pause, Play, Waves, X } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { addDays, chime, dayOf, fmtMin, notify, storageGet, storageSet, useNow, visionOf } from "../lib.js";
 
@@ -16,7 +16,7 @@ function mmss(sec) {
 
 /** Full-screen focus on one task, with what it serves kept in view. Survives reloads. */
 export default function Focus() {
-  const { state, ui, setUi, actions, today } = useKeel();
+  const { state, ui, setUi, actions, toast, today } = useKeel();
   const task = state.tasks.find((t) => t.id === ui.focus?.taskId);
   const vision = visionOf(state.goals, task?.goalId);
   const [session, setSession] = useState(() => {
@@ -26,9 +26,51 @@ export default function Focus() {
   // A length chosen at launch (a 50-minute deep-work block, or "just 2 minutes") beats the task's estimate.
   const targetSec = (session?.minutes || ui.focus?.minutes || task?.estimateMin || state.settings.focus.defaultMinutes || 25) * 60;
   const [reward, setReward] = useState(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [parkOpen, setParkOpen] = useState(false);
+  const [parkText, setParkText] = useState("");
+  const [parkTarget, setParkTarget] = useState("inbox");
+  const [breadcrumb, setBreadcrumb] = useState(task?.breadcrumb || "");
+  const [exitPrompt, setExitPrompt] = useState(false);
   const started = useRef(false);
   const chimed = useRef(false);
   const now = useNow(1000);
+  const activeFlows = (state.contextNotes || []).filter((n) => n.status !== "settled");
+
+  // Broadcast live Deep Focus state so the desktop widget silences sticky notes & mirrors the timer.
+  useEffect(() => {
+    if (!session || !task || reward) {
+      actions.publishFocusLive(null);
+      return undefined;
+    }
+    actions.publishFocusLive({
+      taskId: task.id,
+      title: task.title,
+      visionTitle: vision?.title || "",
+      visionColor: vision?.color || "",
+      startedAt: session.startedAt,
+      targetSec,
+      pausedAt: session.pausedAt,
+      pausedMs: session.pausedMs || 0,
+    });
+    return () => {
+      actions.publishFocusLive(null);
+    };
+  }, [session?.startedAt, session?.pausedAt, session?.pausedMs, task?.id, task?.title, vision?.title, vision?.color, targetSec, reward, actions]);
+
+  // Shortcut: press P during deep focus to park a stray surface thought without leaving.
+  useEffect(() => {
+    if (reward) return undefined;
+    const onKey = (e) => {
+      if (e.target.closest("input, textarea, select")) return;
+      if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setParkOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reward]);
 
   useEffect(() => {
     if (session || started.current || !task) return;
@@ -67,12 +109,37 @@ export default function Focus() {
     setSession(s);
   };
 
-  const finish = async (completed) => {
+  const parkThought = async (e) => {
+    e.preventDefault();
+    const text = parkText.trim();
+    if (!text) return;
+    if (parkTarget === "inbox") {
+      await actions.captureIdeas([text]);
+      toast("Parked in Inbox.");
+    } else {
+      const targetNote = activeFlows.find((n) => n.id === parkTarget);
+      if (targetNote) {
+        const prefix = targetNote.content && !targetNote.content.endsWith("\n") ? "\n" : "";
+        await actions.updateContextNote(targetNote.id, { content: `${targetNote.content || ""}${prefix}- [ ] ${text}` });
+        toast(`Parked in "${targetNote.title}".`);
+      }
+    }
+    setParkText("");
+    setParkOpen(false);
+  };
+
+  const finish = async (completed, savedBreadcrumb = breadcrumb) => {
     const minutes = Math.round(elapsed / 60);
+    const crumb = String(savedBreadcrumb || "").trim();
     storageSet(KEY, null);
-    if (session?.sessionId) await actions.endFocus(session.sessionId, { endedAt: new Date().toISOString(), minutes, completedTask: completed });
-    if (completed) await actions.updateTask(task.id, { status: "done" });
-    else if (task.status === "doing") await actions.updateTask(task.id, { status: "todo" });
+    actions.publishFocusLive(null);
+    if (session?.sessionId) {
+      await actions.endFocus(session.sessionId, { endedAt: new Date().toISOString(), minutes, completedTask: completed, ...(crumb ? { breadcrumb: crumb } : {}) });
+    }
+    if (completed) await actions.updateTask(task.id, { status: "done", breadcrumb: "" });
+    else if (task.status === "doing" || crumb !== (task.breadcrumb || "")) {
+      await actions.updateTask(task.id, { ...(task.status === "doing" ? { status: "todo" } : {}), ...(crumb ? { breadcrumb: crumb } : {}) });
+    }
     if (!completed && minutes < 1) {
       close();
       return;
@@ -97,7 +164,7 @@ export default function Focus() {
 
   return createPortal(
     <div className="focus" role="dialog" aria-modal="true" aria-label={`Focus: ${task.title}`}>
-      <button className="icon-btn close" aria-label="End session" title="End session" onClick={() => (reward ? close() : finish(false))}>
+      <button className="icon-btn close" aria-label="End session" title="End session" onClick={() => (reward ? close() : elapsed >= 60 ? setExitPrompt(true) : finish(false))}>
         <X size={18} />
       </button>
       <div className="focus-inner">
@@ -114,7 +181,21 @@ export default function Focus() {
               )}
             </p>
             <h1 className="focus-title">{task.title}</h1>
+            {task.breadcrumb && (
+              <p className="focus-breadcrumb">
+                <Bookmark size={13} /> Where you left off: {task.breadcrumb}
+              </p>
+            )}
             {task.firstStep && <p className="focus-first">Start with: {task.firstStep}</p>}
+            {task.notes && (
+              <div className="focus-notes-wrap">
+                <button type="button" className="group-toggle" style={{ justifyContent: "center", fontSize: 13 }} onClick={() => setNotesOpen((o) => !o)}>
+                  {notesOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  Task notes
+                </button>
+                {notesOpen && <p className="focus-notes-body">{task.notes}</p>}
+              </div>
+            )}
             <div className="ring" style={{ "--rc": vision?.color }}>
               <svg viewBox="0 0 220 220" aria-hidden="true">
                 <circle className="track" cx="110" cy="110" r={R} fill="none" strokeWidth="6" />
@@ -135,10 +216,67 @@ export default function Focus() {
                 {session?.pausedAt ? <Play size={16} /> : <Pause size={16} />}
                 {session?.pausedAt ? "Resume" : "Pause"}
               </button>
+              <button className="btn ghost" onClick={() => setParkOpen((o) => !o)} title="Park a stray thought without leaving focus (P)">
+                <Inbox size={16} /> Park thought
+              </button>
               <button className="btn ghost" onClick={() => setUi({ grounding: {} })}>
                 <Waves size={16} /> Feeling a pull?
               </button>
             </div>
+
+            {state.settings.widget?.stickyEnabled && state.settings.widget?.silenceInFocus !== false && (
+              <p className="small faint" style={{ marginTop: 14 }}>Surface sticky notes are silenced while you focus.</p>
+            )}
+
+            {parkOpen && (
+              <form className="focus-park" onSubmit={parkThought}>
+                <input
+                  className="field"
+                  autoFocus
+                  value={parkText}
+                  onChange={(e) => setParkText(e.target.value)}
+                  placeholder="Park a stray surface thought and get right back…"
+                />
+                <div className="row" style={{ marginTop: 8, justifyContent: "space-between" }}>
+                  <select className="select" style={{ width: "auto" }} value={parkTarget} onChange={(e) => setParkTarget(e.target.value)}>
+                    <option value="inbox">Into Keel Inbox</option>
+                    {activeFlows.map((n) => (
+                      <option key={n.id} value={n.id}>Into note: {n.title}</option>
+                    ))}
+                  </select>
+                  <div className="row">
+                    <button type="button" className="btn small ghost" onClick={() => setParkOpen(false)}>Cancel</button>
+                    <button type="submit" className="btn small primary">Park</button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {exitPrompt && (
+              <form
+                className="focus-park"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setExitPrompt(false);
+                  finish(false, breadcrumb);
+                }}
+              >
+                <label className="small muted" style={{ display: "block", marginBottom: 6, textAlign: "left" }}>
+                  Where did you leave off? (optional 1-line breadcrumb for next time)
+                </label>
+                <input
+                  className="field"
+                  autoFocus
+                  value={breadcrumb}
+                  onChange={(e) => setBreadcrumb(e.target.value)}
+                  placeholder="e.g. Finished section 2, next verify figures in table 3"
+                />
+                <div className="row" style={{ marginTop: 8, justifyContent: "flex-end" }}>
+                  <button type="button" className="btn small ghost" onClick={() => setExitPrompt(false)}>Keep focusing</button>
+                  <button type="submit" className="btn small primary">Save & exit</button>
+                </div>
+              </form>
+            )}
           </>
         ) : (
           <div className="reward">

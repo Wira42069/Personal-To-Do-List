@@ -78,6 +78,13 @@ export function KeelProvider({ children }) {
       const d = JSON.parse(e.data);
       window.dispatchEvent(new CustomEvent("keel:library", { detail: d }));
     });
+    es.addEventListener("widget", (e) => {
+      const d = JSON.parse(e.data);
+      if (d.kind === "status" && d.status) setState((s) => s && { ...s, widget: d.status });
+      if (d.kind === "focus") setState((s) => s && { ...s, widget: { ...(s.widget || {}), activeFocus: d.activeFocus } });
+      if (d.kind === "context") setState((s) => s && { ...s, widget: { ...(s.widget || {}), activeContext: d.context } });
+      window.dispatchEvent(new CustomEvent("keel:widget", { detail: d }));
+    });
     es.addEventListener("prompt", (e) => {
       const pull = JSON.parse(e.data);
       setUi({ grounding: { pull, text: pull.text, external: true } });
@@ -137,6 +144,7 @@ export function KeelProvider({ children }) {
     const ideas = crud("ideas", "/api/ideas");
     const events = crud("events", "/api/calendar/events");
     const sparks = crud("sparks", "/api/sparks");
+    const contextNotes = crud("contextNotes", "/api/context-notes");
     return {
       api,
       refresh,
@@ -194,6 +202,39 @@ export function KeelProvider({ children }) {
       deleteEvent: events.remove,
       saveSpark: sparks.create,
       deleteSpark: sparks.remove,
+      createContextNote: contextNotes.create,
+      updateContextNote: contextNotes.update,
+      deleteContextNote: contextNotes.remove,
+      settleContextNote: safe(async (id) => {
+        const n = await api.post(`/api/context-notes/${id}/settle`, {});
+        upsert("contextNotes", n);
+        scheduleRefresh();
+        return n;
+      }),
+      reopenContextNote: safe(async (id) => {
+        const n = await api.post(`/api/context-notes/${id}/reopen`, {});
+        upsert("contextNotes", n);
+        scheduleRefresh();
+        return n;
+      }),
+      launchWidget: safe(async () => {
+        const r = await api.post("/api/widget/launch", {});
+        if (r?.status) setState((s) => s && { ...s, widget: r.status });
+        return r;
+      }),
+      closeWidget: safe(async () => {
+        const r = await api.post("/api/widget/close", {});
+        setState((s) => s && { ...s, widget: { ...(s.widget || {}), running: false } });
+        return r;
+      }),
+      widgetCommand: safe(async (action, payload = {}) => api.post("/api/widget/command", { action, payload })),
+      publishFocusLive: async (active) => {
+        try {
+          await api.post("/api/focus/live", { active });
+        } catch {
+          /* non-fatal */
+        }
+      },
       launchDay: safe(async (body) => {
         const r = await api.post("/api/morning/launch", body);
         setState((s) => s && { ...s, days: { ...s.days, [r.day.date || body.date]: r.day } });

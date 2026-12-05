@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import * as hub from "./integrations/index.js";
 import * as library from "./library.js";
 import * as binusmaya from "./integrations/binusmaya.js";
+import * as widgetBridge from "./widgetBridge.js";
 import { createHandler } from "./app.js";
 import { DEFAULT_PORT, VERSION } from "./util.js";
 
@@ -36,6 +37,7 @@ export async function startServer({ log = console.log } = {}) {
   hub.start();
   library.load();
   binusmaya.start();
+  widgetBridge.start();
   log(`Keel ${VERSION} is running at http://localhost:${p}`);
   log(`Data file: ${store.dataFile()}`);
   return { server, port: p };

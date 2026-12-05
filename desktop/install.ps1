@@ -1,8 +1,9 @@
-# Adds Keel to the Desktop and Start menu, like an installed app.
-# Usage:  powershell -ExecutionPolicy Bypass -File desktop\install.ps1 [-StartAtLogin] [-Remove]
-#   -StartAtLogin  also start Keel's background server when you sign in to Windows (no window opens)
-#   -Remove        take the shortcuts away again (Keel's files and data are not touched)
-param([switch]$StartAtLogin, [switch]$Remove)
+# Adds Keel and Keel Widget to the Desktop and Start menu, like installed apps.
+# Usage:  powershell -ExecutionPolicy Bypass -File desktop\install.ps1 [-StartAtLogin] [-StartWidgetAtLogin] [-Remove]
+#   -StartAtLogin        also start Keel's background server when you sign in to Windows (no window opens)
+#   -StartWidgetAtLogin  also start the floating Clock / Stopwatch widget at sign-in
+#   -Remove              take the shortcuts away again (Keel's files and data are not touched)
+param([switch]$StartAtLogin, [switch]$StartWidgetAtLogin, [switch]$Remove)
 
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -27,9 +28,12 @@ function New-KeelShortcut($path, $script, $description, $arguments = "") {
 
 $paths = @(
   (Join-Path $desktop "Keel.lnk"),
+  (Join-Path $desktop "Keel Widget.lnk"),
   (Join-Path $programs "Keel.lnk"),
+  (Join-Path $programs "Keel Widget.lnk"),
   (Join-Path $programs "Stop Keel.lnk"),
-  (Join-Path $startup "Keel (background).lnk")
+  (Join-Path $startup "Keel (background).lnk"),
+  (Join-Path $startup "Keel Widget.lnk")
 )
 
 if ($Remove) {
@@ -39,11 +43,18 @@ if ($Remove) {
 
 Write-Host "Adding Keel shortcuts:"
 New-KeelShortcut $paths[0] "Keel.vbs" "Open Keel"
-New-KeelShortcut $paths[1] "Keel.vbs" "Open Keel"
-New-KeelShortcut $paths[2] "Stop Keel.vbs" "Save and stop Keel's background server"
+New-KeelShortcut $paths[1] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget"
+New-KeelShortcut $paths[2] "Keel.vbs" "Open Keel"
+New-KeelShortcut $paths[3] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget"
+New-KeelShortcut $paths[4] "Stop Keel.vbs" "Save and stop Keel's background server"
 if ($StartAtLogin) {
-  New-KeelShortcut $paths[3] "Start Keel quietly.vbs" "Start Keel's background server at sign-in"
-} elseif (Test-Path $paths[3]) {
-  Remove-Item $paths[3] -Force
+  New-KeelShortcut $paths[5] "Start Keel quietly.vbs" "Start Keel's background server at sign-in"
+} elseif (Test-Path $paths[5]) {
+  Remove-Item $paths[5] -Force
 }
-Write-Host "Done. Open Keel from the Desktop or the Start menu; right-click it on the taskbar to pin it."
+if ($StartWidgetAtLogin) {
+  New-KeelShortcut $paths[6] "Keel Widget.vbs" "Start Keel Clock / Stopwatch Widget at sign-in"
+} elseif (Test-Path $paths[6]) {
+  Remove-Item $paths[6] -Force
+}
+Write-Host "Done. Open Keel or Keel Widget from the Desktop or Start menu; right-click Keel on the taskbar to pin it."
