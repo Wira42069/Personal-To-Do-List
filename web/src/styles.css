@@ -1449,3 +1449,49 @@ body.is-transparent-window {
 @media (max-width: 640px) {
   .kw-color-grid { grid-template-columns: 1fr; }
 }
+
+/* ================================================================ settings search & sidebar widget item */
+.settings-search {
+  position: sticky;
+  top: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  margin: -10px 0 22px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+.settings-search:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent);
+}
+.settings-search input::-webkit-search-cancel-button { display: none; }
+.settings-empty {
+  padding: 28px 16px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  margin: 12px 0;
+}
+
+.nav-item-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.nav-item-wrap .nav-item { flex: 1; }
+.nav-item-close {
+  position: absolute;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.nav-item-wrap:hover .nav-item-close,
+.nav-item-close:focus-visible { opacity: 1; }
+.nav-item-wrap:hover .nav-item .hint { opacity: 0; }

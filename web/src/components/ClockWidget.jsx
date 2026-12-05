@@ -402,11 +402,12 @@ export default function ClockWidget({
         <button
           type="button"
           className="kw-icon-btn"
-          title="Open Keel"
+          title="Open Keel desktop app"
           aria-label="Open Keel"
           onClick={() => onOpenKeel?.()}
         >
           <Compass size={12} />
+          <span className="kw-btn-label">Keel</span>
         </button>
 
         <button

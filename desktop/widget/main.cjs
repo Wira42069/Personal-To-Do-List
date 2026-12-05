@@ -260,6 +260,7 @@ function createClockWindow() {
 
   clockWin = new BrowserWindow({
     title: "Keel Clock Widget",
+    icon: path.join(ROOT, "desktop", "keel-widget.ico"),
     x: pos.x,
     y: pos.y,
     width: initW,

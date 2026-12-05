@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, Compass, FileText, Inbox, Library, Lightbulb, ListChecks, Plug, Plus, Search, Settings, Sun, Waves } from "lucide-react";
+import { BookOpen, CalendarDays, Clock, Compass, FileText, Inbox, Library, Lightbulb, ListChecks, Plug, Plus, Search, Settings, Sun, Waves, X } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { Logo } from "./ui.jsx";
 import { cx, navigate, timeAgo } from "../lib.js";
@@ -30,12 +30,25 @@ function PageTree({ pages, parentId, depth, route }) {
 }
 
 export default function Sidebar({ route }) {
-  const { state, actions, ui, setUi } = useKeel();
+  const { state, actions, ui, setUi, toast } = useKeel();
   const integrations = (state.integrations || []).filter((i) => i.enabled && i.id !== "webhooks");
   const failing = integrations.filter((i) => i.lastError);
   const lastSync = integrations.map((i) => i.lastSync).filter(Boolean).sort().pop();
   const syncing = integrations.some((i) => i.running);
   const unsorted = (state.ideas || []).filter((i) => i.horizon === "inbox" && i.status === "open").length;
+  const widgetRunning = Boolean(state.widget?.running);
+
+  const openWidget = async () => {
+    const res = await actions.launchWidget();
+    if (res?.launched) toast("Clock widget opened.");
+    setUi({ sidebar: false });
+  };
+
+  const stopWidget = async (e) => {
+    e.stopPropagation();
+    await actions.closeWidget();
+    toast("Clock widget closed.");
+  };
 
   const newPage = async () => {
     const p = await actions.createPage({ title: "", blocks: [{ type: "p", text: "" }] });
@@ -78,6 +91,31 @@ export default function Sidebar({ route }) {
 
         <div className="nav-group">
           <span>Keel</span>
+        </div>
+        <div className="nav-item-wrap">
+          <button
+            type="button"
+            className="nav-item"
+            onClick={openWidget}
+            title={widgetRunning ? "Bring the floating Clock / Stopwatch widget to front" : "Open the separate floating Clock / Stopwatch widget"}
+          >
+            <Clock size={16} />
+            <span>Clock widget</span>
+            <span className="hint">
+              {widgetRunning ? (
+                <span className="pill ok" style={{ fontSize: 11.5 }}>
+                  <span className="dot" />On
+                </span>
+              ) : (
+                "Open"
+              )}
+            </span>
+          </button>
+          {widgetRunning && (
+            <button type="button" className="icon-btn nav-item-close" title="Close Clock widget" aria-label="Close Clock widget" onClick={stopWidget}>
+              <X size={13} />
+            </button>
+          )}
         </div>
         <a href="#/connections" className={cx("nav-item", route.name === "connections" && "on")}>
           <Plug size={16} />

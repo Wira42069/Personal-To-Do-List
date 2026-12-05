@@ -9,18 +9,19 @@ $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
 $icon = Join-Path $here "keel.ico"
+$widgetIcon = if (Test-Path (Join-Path $here "keel-widget.ico")) { Join-Path $here "keel-widget.ico" } else { $icon }
 $desktop = [Environment]::GetFolderPath("Desktop")
 $programs = [Environment]::GetFolderPath("Programs")
 $startup = [Environment]::GetFolderPath("Startup")
 $wscript = Join-Path $env:WINDIR "System32\wscript.exe"
 $shell = New-Object -ComObject WScript.Shell
 
-function New-KeelShortcut($path, $script, $description, $arguments = "") {
+function New-KeelShortcut($path, $script, $description, $arguments = "", $icoPath = $icon) {
   $lnk = $shell.CreateShortcut($path)
   $lnk.TargetPath = $wscript
   $lnk.Arguments = ('"{0}" {1}' -f (Join-Path $here $script), $arguments).Trim()
   $lnk.WorkingDirectory = $root
-  $lnk.IconLocation = "$icon,0"
+  $lnk.IconLocation = "$icoPath,0"
   $lnk.Description = $description
   $lnk.Save()
   Write-Host "  $path"
@@ -42,18 +43,18 @@ if ($Remove) {
 }
 
 Write-Host "Adding Keel shortcuts:"
-New-KeelShortcut $paths[0] "Keel.vbs" "Open Keel"
-New-KeelShortcut $paths[1] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget"
-New-KeelShortcut $paths[2] "Keel.vbs" "Open Keel"
-New-KeelShortcut $paths[3] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget"
-New-KeelShortcut $paths[4] "Stop Keel.vbs" "Save and stop Keel's background server"
+New-KeelShortcut $paths[0] "Keel.vbs" "Open Keel" "" $icon
+New-KeelShortcut $paths[1] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget" "" $widgetIcon
+New-KeelShortcut $paths[2] "Keel.vbs" "Open Keel" "" $icon
+New-KeelShortcut $paths[3] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget" "" $widgetIcon
+New-KeelShortcut $paths[4] "Stop Keel.vbs" "Save and stop Keel's background server" "" $icon
 if ($StartAtLogin) {
-  New-KeelShortcut $paths[5] "Start Keel quietly.vbs" "Start Keel's background server at sign-in"
+  New-KeelShortcut $paths[5] "Start Keel quietly.vbs" "Start Keel's background server at sign-in" "" $icon
 } elseif (Test-Path $paths[5]) {
   Remove-Item $paths[5] -Force
 }
 if ($StartWidgetAtLogin) {
-  New-KeelShortcut $paths[6] "Keel Widget.vbs" "Start Keel Clock / Stopwatch Widget at sign-in"
+  New-KeelShortcut $paths[6] "Keel Widget.vbs" "Start Keel Clock / Stopwatch Widget at sign-in" "" $widgetIcon
 } elseif (Test-Path $paths[6]) {
   Remove-Item $paths[6] -Force
 }

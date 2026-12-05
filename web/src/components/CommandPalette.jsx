@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  BookOpen, CalendarDays, Inbox, Library, ClipboardCopy, ClipboardPaste, Compass, FileText, ListChecks, Moon, PenLine, Play, Plug, RefreshCw, Settings, Sun, Waves, FilePlus,
+  BookOpen, CalendarDays, Clock, Inbox, Library, ClipboardCopy, ClipboardPaste, Compass, FileText, ListChecks, Moon, PenLine, Play, Plug, RefreshCw, Settings, StickyNote, Sun, Waves, FilePlus,
 } from "lucide-react";
 import { useKeel } from "../store.jsx";
 import { copyText, cx, navigate } from "../lib.js";
@@ -20,6 +20,26 @@ export default function CommandPalette() {
       { group: "Do", label: "Write my day", icon: PenLine, run: () => { navigate("/today"); setUi({ composerOpen: Date.now() }); } },
       { group: "Do", label: "Catch an idea", icon: Inbox, hint: "Alt I", run: () => setUi({ quickCapture: true }) },
       { group: "Do", label: "Feeling a pull?", icon: Waves, hint: "Alt G", run: () => setUi({ grounding: {} }) },
+      {
+        group: "Do",
+        label: state.widget?.running ? "Close desktop clock widget" : "Open desktop clock widget",
+        icon: Clock,
+        run: async () => {
+          if (state.widget?.running) {
+            await actions.closeWidget();
+            toast("Clock widget closed.");
+          } else {
+            const r = await actions.launchWidget();
+            if (r?.launched) toast("Clock widget opened.");
+          }
+        },
+      },
+      {
+        group: "Do",
+        label: state.settings.widget?.stickyEnabled ? "Turn off context sticky notes" : "Turn on context sticky notes",
+        icon: StickyNote,
+        run: () => actions.updateSettings({ widget: { stickyEnabled: !state.settings.widget?.stickyEnabled } }),
+      },
       next && { group: "Do", label: `Focus on "${next.title}"`, icon: Play, run: () => setUi({ focus: { taskId: next.id } }) },
       { group: "Do", label: "New page", icon: FilePlus, run: async () => { const p = await actions.createPage({ title: "" }); if (p) navigate(`/page/${p.id}`); } },
       { group: "Do", label: "Copy my context for an AI chat", icon: ClipboardCopy, run: async () => { const t = await actions.call("get", `/api/context?date=${today}`); if (t && (await copyText(t))) toast("Copied. Paste it into Claude, ChatGPT or Gemini."); } },

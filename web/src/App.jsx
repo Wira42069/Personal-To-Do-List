@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Menu as MenuIcon, Search, Waves } from "lucide-react";
+import { Clock, Menu as MenuIcon, Search, Waves } from "lucide-react";
 import { useKeel } from "./store.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import Grounding from "./components/Grounding.jsx";
@@ -38,7 +38,7 @@ export default function App() {
 }
 
 function MainApp({ route }) {
-  const { state, loadError, connected, ui, setUi } = useKeel();
+  const { state, loadError, connected, actions, ui, setUi, toast } = useKeel();
   useNow(60_000);
 
   // Palette and light/dark mode from settings (also cached for the pre-paint script in theme.js).
@@ -166,6 +166,17 @@ function MainApp({ route }) {
           <Logo size={20} />
           <span className="name">Keel</span>
           <span className="spacer" />
+          <button
+            className={`icon-btn ${state.widget?.running ? "on" : ""}`}
+            aria-label="Open Clock widget"
+            title={state.widget?.running ? "Clock widget is running" : "Open Clock widget"}
+            onClick={async () => {
+              const r = await actions.launchWidget();
+              if (r?.launched) toast("Clock widget opened.");
+            }}
+          >
+            <Clock size={18} />
+          </button>
           <button className="icon-btn" aria-label="Search" onClick={() => setUi({ palette: true })}>
             <Search size={18} />
           </button>
