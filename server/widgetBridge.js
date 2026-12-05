@@ -131,17 +131,21 @@ export function launchWidget() {
     sendCommand("focus");
     return { launched: false, alreadyRunning: true, status: status() };
   }
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
+  const exe = path.join(store.DATA_DIR, "KeelWidget.exe");
+  const src = path.join(ROOT, "desktop", "widget", "KeelWidget.cs");
+  if (process.platform === "win32" && fs.existsSync(exe) && (!fs.existsSync(src) || fs.statSync(exe).mtimeMs >= fs.statSync(src).mtimeMs)) {
+    spawn(exe, ["--root", ROOT], { cwd: ROOT, detached: true, stdio: "ignore", windowsHide: false }).unref();
+    return { launched: true, via: "native", status: status() };
+  }
   const vbs = path.join(ROOT, "desktop", "Keel Widget.vbs");
   if (process.platform === "win32" && fs.existsSync(vbs)) {
-    spawn("wscript.exe", [vbs], { cwd: ROOT, env, detached: true, stdio: "ignore", windowsHide: true }).unref();
+    spawn("wscript.exe", [vbs], { cwd: ROOT, detached: true, stdio: "ignore", windowsHide: true }).unref();
     return { launched: true, via: "vbs", status: status() };
   }
   const launcher = path.join(ROOT, "desktop", "widget", "launch.cjs");
   if (!fs.existsSync(launcher)) throw new Error("Desktop widget files aren't installed yet.");
-  spawn(process.execPath, [launcher, "--detached"], { cwd: ROOT, env, detached: true, stdio: "ignore", windowsHide: true }).unref();
-  return { launched: true, via: "electron", status: status() };
+  spawn(process.execPath, [launcher, "--detached"], { cwd: ROOT, detached: true, stdio: "ignore", windowsHide: true }).unref();
+  return { launched: true, via: "launcher", status: status() };
 }
 
 export function closeWidget() {

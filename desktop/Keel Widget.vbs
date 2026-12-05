@@ -1,33 +1,30 @@
-' Opens Keel's independent Desktop Clock / Stopwatch Widget quietly (no console window).
-' Works standalone even when Keel's main app or server isn't running, and syncs live whenever Keel is open.
+' Launches Keel's ultra-lightweight native Windows Clock / Stopwatch Widget (no console window).
+' Compiles data\KeelWidget.exe automatically once via Windows' built-in .NET compiler when missing or updated.
 Option Explicit
 
-Dim sh, fso, root, electronExe, widgetEntry
+Dim sh, fso, root, srcFile, exeFile, needsBuild
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
-electronExe = root & "\node_modules\electron\dist\electron.exe"
-widgetEntry = root & "\desktop\widget\main.cjs"
+srcFile = root & "\desktop\widget\KeelWidget.cs"
+exeFile = root & "\data\KeelWidget.exe"
 
-If Not fso.FileExists(electronExe) And fso.FileExists(root & "\node_modules\electron\install.js") Then
-  sh.CurrentDirectory = root
-  sh.Run "cmd /c node node_modules\electron\install.js", 1, True
+needsBuild = False
+If Not fso.FileExists(exeFile) Then
+  needsBuild = True
+ElseIf fso.FileExists(srcFile) Then
+  If fso.GetFile(srcFile).DateLastModified > fso.GetFile(exeFile).DateLastModified Then needsBuild = True
 End If
 
-If Not fso.FileExists(electronExe) Or Not fso.FileExists(root & "\web\dist\index.html") Then
+If needsBuild Then
   sh.CurrentDirectory = root
-  sh.Run "cmd /c npm install --no-audit --no-fund && npm run build", 1, True
+  sh.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & root & "\desktop\widget\build.ps1""", 0, True
 End If
 
-If Not fso.FileExists(electronExe) Then
-  MsgBox "Keel Widget couldn't find Electron. Run ""npm install"" in:" & vbCrLf & root, vbExclamation, "Keel Widget"
+If Not fso.FileExists(exeFile) Then
+  MsgBox "Keel Widget couldn't build. Run desktop\widget\build.ps1 in PowerShell to see why.", vbExclamation, "Keel Widget"
   WScript.Quit 1
 End If
 
-' Clear ELECTRON_RUN_AS_NODE in case launched from an Electron-hosted parent process
-On Error Resume Next
-sh.Environment("PROCESS").Remove "ELECTRON_RUN_AS_NODE"
-On Error GoTo 0
-
 sh.CurrentDirectory = root
-sh.Run """" & electronExe & """ """ & widgetEntry & """", 0, False
+sh.Run """" & exeFile & """ --root """ & root & """", 1, False

@@ -1,33 +1,36 @@
-// Clean launcher for the standalone Keel Desktop Clock / Stopwatch Widget.
-// Clears ELECTRON_RUN_AS_NODE so launching from Electron-hosted terminals (VS Code, T3 Code, etc.) always works.
+// Builds (only if needed) and launches the native Windows WPF Keel Clock / Stopwatch Widget.
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const ENTRY = path.join(__dirname, "main.cjs");
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
+const SRC = path.join(__dirname, "KeelWidget.cs");
+const BUILD_PS1 = path.join(__dirname, "build.ps1");
+const DATA_DIR = process.env.KEEL_DATA_DIR ? path.resolve(process.env.KEEL_DATA_DIR) : path.join(ROOT, "data");
+const EXE = path.join(DATA_DIR, "KeelWidget.exe");
 
-let electronBin;
-try {
-  electronBin = require("electron");
-} catch {
-  electronBin = path.join(ROOT, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
-}
-
-if (typeof electronBin !== "string" || !fs.existsSync(electronBin)) {
-  console.error("Electron binary not found. Run `npm install` in the Keel folder first.");
+if (process.platform !== "win32") {
+  console.error("Keel Desktop Widget is currently supported on Windows.");
   process.exit(1);
 }
 
+const needsBuild = !fs.existsSync(EXE) || (fs.existsSync(SRC) && fs.statSync(SRC).mtimeMs > fs.statSync(EXE).mtimeMs);
+if (needsBuild) {
+  execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", BUILD_PS1], {
+    cwd: ROOT,
+    env: process.env,
+    windowsHide: true,
+    stdio: "inherit",
+  });
+}
+
 const detached = process.argv.includes("--detached");
-const child = spawn(electronBin, [ENTRY], {
+const child = spawn(EXE, ["--root", ROOT], {
   cwd: ROOT,
-  env,
+  env: process.env,
   detached,
   windowsHide: false,
-  stdio: detached ? "ignore" : "inherit",
+  stdio: "ignore",
 });
 
 if (detached) {

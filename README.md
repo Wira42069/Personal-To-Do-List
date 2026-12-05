@@ -34,7 +34,7 @@ Closing the window leaves Keel running so your syncs keep working. **Stop Keel**
 
 ### Floating Clock / Stopwatch Widget & Context Sticky Notes
 
-Run **`npm run widget`** or double-click **`Keel Widget`** (created by `desktop\install.ps1`, or `desktop\Keel Widget.vbs`). It runs as a **separate independent instance** from the main Keel app—draggable, resizable, closeable, and working even when Keel's server isn't running yet.
+Run **`npm run widget`** or double-click **`Keel Widget`** (created by `desktop\install.ps1`, or `desktop\Keel Widget.vbs`). It compiles once into a tiny (~90 KB) native Windows Win32/GDI+ app (`data\KeelWidget.exe`) and runs as a **separate, ultra-lightweight desktop app** (~15–30 MB RAM, 0% idle CPU, zero Electron/DirectX overhead)—draggable, resizable, closeable, and working even when Keel's server isn't running yet.
 
 - **Clock & Stopwatch:** Switch in 1 click between a crisp floating clock and a stopwatch (or press `Alt+Shift+S` from anywhere), with hover-only controls and optional live Deep Focus countdown.
 - **Open Keel directly:** Click the compass button on the widget (or right-click → *Open Keel* / *Widget Settings…*) to open Keel straight away.

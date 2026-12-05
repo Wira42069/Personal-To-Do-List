@@ -42,6 +42,9 @@ if ($Remove) {
   exit 0
 }
 
+Write-Host "Building native Keel Widget..."
+& (Join-Path $here "widget\build.ps1") | Out-Null
+
 Write-Host "Adding Keel shortcuts:"
 New-KeelShortcut $paths[0] "Keel.vbs" "Open Keel" "" $icon
 New-KeelShortcut $paths[1] "Keel Widget.vbs" "Open Keel floating Clock / Stopwatch Widget" "" $widgetIcon
