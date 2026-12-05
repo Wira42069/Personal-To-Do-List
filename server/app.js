@@ -16,6 +16,8 @@ import * as calendar from "./calendar.js";
 import * as library from "./library.js";
 import * as morning from "./morning.js";
 import * as agents from "./agents.js";
+import * as contextNotes from "./contextNotes.js";
+import * as widgetBridge from "./widgetBridge.js";
 import { parseText } from "./parse.js";
 import { contextPack, northStarOfDay } from "./markdown.js";
 import { Router, HttpError, readJson, sendJson, sendText, redirect } from "./http.js";
@@ -38,6 +40,7 @@ store.bus.on("integrations", (e) => broadcast("integrations", e.kind === "log" ?
 // An outside app (a game timer, a site blocker) noticed a pull and asked Keel to step in.
 store.bus.on("prompt", (pull) => broadcast("prompt", pull));
 store.bus.on("library", (e) => broadcast("library", e));
+store.bus.on("widget", (e) => broadcast("widget", e));
 setInterval(() => {
   for (const res of sseClients) res.write(": keep-alive\n\n");
 }, 25_000).unref();
@@ -255,7 +258,14 @@ export function buildRouter({ port }) {
     }, 150);
     return { ok: true };
   });
-  r.get("/api/state", () => ({ ...store.publicState(), integrations: hub.status(), binusmaya: binusmaya.status(), ai: ai.providerInfo(), version: VERSION }));
+  r.get("/api/state", () => ({
+    ...store.publicState(),
+    integrations: hub.status(),
+    binusmaya: binusmaya.status(),
+    widget: widgetBridge.status(),
+    ai: ai.providerInfo(),
+    version: VERSION,
+  }));
   r.get("/api/today", ({ query }) => todayView(dateOr(query.get("date"))));
   r.get("/api/week", ({ query }) => store.weekSummary(dateOr(query.get("end"))));
   r.get("/api/search", ({ query }) => search(query.get("q")));
@@ -371,6 +381,40 @@ export function buildRouter({ port }) {
   r.patch("/api/pulls/:id", ({ params, body, origin }) => need(store.update("pulls", params.id, body, origin), "Pull not found."));
   r.post("/api/focus", ({ body, origin }) => store.create("focus", body, origin));
   r.patch("/api/focus/:id", ({ params, body, origin }) => need(store.update("focus", params.id, body, origin), "Session not found."));
+  r.get("/api/focus/live", () => ({ activeFocus: widgetBridge.getActiveFocus() }));
+  r.post("/api/focus/live", ({ body }) => ({ activeFocus: widgetBridge.setActiveFocus(body?.active ? body.active : body?.taskId ? body : null) }));
+
+  // ---- context sticky notes & desktop clock/stopwatch widget
+  r.get("/api/context-notes", ({ query }) => {
+    let notes = store.list("contextNotes");
+    const status = query.get("status");
+    if (status) notes = notes.filter((n) => n.status === status);
+    return { contextNotes: notes };
+  });
+  r.post("/api/context-notes", ({ body, origin }) => store.create("contextNotes", body, origin));
+  r.get("/api/context-notes/:id", ({ params }) => need(store.get("contextNotes", params.id), "Context note not found."));
+  r.patch("/api/context-notes/:id", ({ params, body, origin }) => need(store.update("contextNotes", params.id, body, origin), "Context note not found."));
+  r.delete("/api/context-notes/:id", ({ params, origin }) => ({ ok: store.remove("contextNotes", params.id, origin) }));
+  r.post("/api/context-notes/match", ({ body }) => contextNotes.matchContext(store.list("contextNotes"), body || {}));
+  r.post("/api/context-notes/:id/settle", ({ params, origin }) =>
+    need(store.update("contextNotes", params.id, { status: "settled", minimized: false }, origin), "Context note not found."),
+  );
+  r.post("/api/context-notes/:id/reopen", ({ params, origin }) =>
+    need(store.update("contextNotes", params.id, { status: "active" }, origin), "Context note not found."),
+  );
+
+  r.get("/api/widget/status", () => widgetBridge.status());
+  r.post("/api/widget/heartbeat", ({ body }) => widgetBridge.recordHeartbeat(body || {}));
+  r.post("/api/widget/closed", () => widgetBridge.recordClosed());
+  r.post("/api/widget/context", ({ body }) => {
+    const match = contextNotes.matchContext(store.list("contextNotes"), body || {});
+    widgetBridge.setActiveContext({ ...match.parsed, primaryNoteId: match.primary?.id || null, matchCount: match.matches.length });
+    return match;
+  });
+  r.post("/api/widget/launch", () => widgetBridge.launchWidget());
+  r.post("/api/widget/close", () => widgetBridge.closeWidget());
+  r.post("/api/widget/command", ({ body }) => widgetBridge.sendCommand(body?.action, body?.payload));
+  r.post("/api/widget/open-keel", ({ body }) => widgetBridge.openKeelApp(body?.route || "/today"));
 
   // ---- Thinking Corner
   r.get("/api/thoughts", () => ({ thoughts: store.list("thoughts") }));

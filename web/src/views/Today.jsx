@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ClipboardCopy, Compass, Lightbulb, ListOrdered, PenLine, Sparkles } from "lucide-react";
 import Sharpen from "../components/Sharpen.jsx";
 import MorningLaunch, { DayShape, OneThingBar } from "../components/Morning.jsx";
+import ActiveFlows from "../components/ActiveFlows.jsx";
 import { startThought } from "./ThinkingCorner.jsx";
 import { useKeel } from "../store.jsx";
 import Bearing from "../components/Bearing.jsx";
@@ -225,6 +226,8 @@ export default function Today() {
       )}
 
       <Bearing tasks={tasks} goals={state.goals} focusMin={focusMin} />
+
+      <ActiveFlows date={date} deepTask={current} />
 
       <div className="intention">
         <span>Today I want to feel</span>

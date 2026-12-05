@@ -7,6 +7,7 @@ import {
   ROOT, uid, nowIso, dateKey, currentDayKey, addDays, isDateKey, str, slugify,
   atomicWriteSync, randomToken,
 } from "./util.js";
+import { countCheckboxes, normalizeProcess } from "./contextNotes.js";
 
 export const DATA_DIR = process.env.KEEL_DATA_DIR ? path.resolve(process.env.KEEL_DATA_DIR) : path.join(ROOT, "data");
 const DATA_FILE = path.join(DATA_DIR, "keel.json");
@@ -38,6 +39,34 @@ export const DEFAULT_SETTINGS = {
   reflection: { time: "20:00" },
   focus: { defaultMinutes: 25, chime: true },
   morning: { enabled: true, until: "13:00", deepWorkMinutes: 50, startMinutes: 2, spark: true },
+  widget: {
+    style: "pill",
+    syncPalette: true,
+    bgColor: "#1a1a22",
+    textColor: "#f2f2f6",
+    accentColor: "#8b6cef",
+    bgOpacity: 0.78,
+    opacity: 0.96,
+    idleOpacity: 0.82,
+    border: true,
+    radius: 20,
+    blur: true,
+    scale: 1.0,
+    font: "sans",
+    format24h: true,
+    showSeconds: true,
+    showDate: false,
+    showFocusTimer: true,
+    defaultMode: "clock",
+    alwaysOnTop: true,
+    hoverControls: true,
+    position: null,
+    stickyEnabled: false,
+    repopOnRevisit: false,
+    silenceInFocus: true,
+    hotkeyAttach: "Alt+Shift+K",
+    hotkeyStopwatch: "Alt+Shift+S",
+  },
   // Life areas sort the inbox and steer which books Keel draws from. Keys are stable; labels are yours.
   areas: [
     { key: "study", label: "Coursework", color: "#8b6cef", themes: ["work", "discipline", "learning"] },
@@ -107,6 +136,7 @@ function emptyDb() {
     ideas: [],
     events: [],
     sparks: [],
+    contextNotes: [],
     settings: structuredClone(DEFAULT_SETTINGS),
   };
 }
@@ -168,7 +198,7 @@ export function load() {
   }
   db = emptyDb();
   if (loaded) {
-    for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts", "ideas", "events", "sparks"]) {
+    for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts", "ideas", "events", "sparks", "contextNotes"]) {
       if (Array.isArray(loaded[key])) db[key] = loaded[key];
     }
     if (isPlainObject(loaded.days)) db.days = loaded.days;
@@ -310,6 +340,7 @@ function normalizeTask(t, prev, patch = t) {
     title: str(t.title, 500).replace(/\s+/g, " ").trim() || "Untitled task",
     notes: str(t.notes, 20000),
     firstStep: str(t.firstStep, 300).trim(),
+    breadcrumb: str(t.breadcrumb, 500).trim(),
     date,
     time: TIME_RE.test(t.time || "") ? t.time.padStart(5, "0") : null,
     status,
@@ -408,6 +439,7 @@ function normalizeFocus(f, prev, patch = f) {
     endedAt,
     minutes: explicit ?? (!prev || patch.endedAt !== undefined ? elapsed : prev.minutes),
     completedTask: Boolean(f.completedTask),
+    breadcrumb: str(f.breadcrumb, 500).trim(),
     updatedAt: nowIso(),
   };
 }
@@ -572,10 +604,53 @@ function normalizeSpark(s, prev) {
   };
 }
 
+/** A context-aware floating sticky note attached to an app, website, document or thread. */
+function normalizeContextNote(n, prev) {
+  const now = nowIso();
+  const content = str(n.content, 40000);
+  const { open, checked } = countCheckboxes(content);
+  const m = isPlainObject(n.matcher) ? n.matcher : prev?.matcher || {};
+  const status = n.status === "settled" ? "settled" : "active";
+  const scope = ["exact", "site", "app"].includes(n.scope) ? n.scope : prev?.scope || "exact";
+  const pos = isPlainObject(n.position) && Number.isFinite(Number(n.position.x)) && Number.isFinite(Number(n.position.y))
+    ? {
+        x: Math.round(Number(n.position.x)),
+        y: Math.round(Number(n.position.y)),
+        w: num(n.position.w, { min: 240, max: 720, int: true }) || prev?.position?.w || 340,
+        h: num(n.position.h, { min: 180, max: 760, int: true }) || prev?.position?.h || 300,
+      }
+    : (n.position === null ? null : prev?.position || null);
+  return {
+    id: prev?.id || n.id || uid("cn"),
+    title: str(n.title, 200).replace(/\s+/g, " ").trim() || "Untitled flow",
+    content,
+    scope,
+    matcher: {
+      process: normalizeProcess(m.process || ""),
+      appLabel: str(m.appLabel, 80).trim(),
+      host: str(m.host, 200).toLowerCase().trim(),
+      docId: str(m.docId, 200).trim(),
+      url: /^https?:\/\//i.test(m.url || "") ? str(m.url, 1500) : "",
+      titleMatch: str(m.titleMatch, 300).trim(),
+    },
+    status,
+    autoPop: n.autoPop !== false,
+    minimized: Boolean(n.minimized),
+    color: /^#[0-9a-f]{6}$/i.test(n.color || "") ? n.color : (n.color === null ? null : prev?.color || null),
+    position: pos,
+    openCount: open,
+    checkedCount: checked,
+    createdAt: prev?.createdAt || n.createdAt || now,
+    updatedAt: now,
+    settledAt: status === "settled" ? (prev?.status === "settled" ? prev.settledAt : n.settledAt || now) : null,
+  };
+}
+
 const COLLECTIONS = {
   ideas: { singular: "idea", normalize: normalizeIdea },
   events: { singular: "event", normalize: normalizeEvent },
   sparks: { singular: "spark", normalize: normalizeSpark },
+  contextNotes: { singular: "contextNote", normalize: normalizeContextNote },
   thoughts: { singular: "thought", normalize: normalizeThought },
   tasks: { singular: "task", normalize: normalizeTask },
   goals: { singular: "goal", normalize: normalizeGoal },
@@ -618,6 +693,11 @@ export function update(name, id, patch = {}, origin) {
   emit(`${singular}.updated`, { ...cur, previous: { status: before.status, date: before.date, title: before.title } }, origin);
   if (singular === "task" && before.status !== "done" && cur.status === "done") emit("task.completed", cur, origin);
   if (singular === "task" && before.status === "done" && cur.status !== "done") emit("task.reopened", cur, origin);
+  if (singular === "contextNote") {
+    const checkedDelta = (cur.checkedCount || 0) - (before.checkedCount || 0);
+    const settleDelta = before.status !== "settled" && cur.status === "settled" ? 1 : before.status === "settled" && cur.status !== "settled" ? -1 : 0;
+    if (checkedDelta + settleDelta !== 0) bumpMomentum(checkedDelta + settleDelta, origin);
+  }
   return cur;
 }
 
@@ -671,6 +751,7 @@ export function defaultDay() {
     plannedAt: null,
     launchedAt: null,
     oneThingId: null,
+    momentumWins: 0,
     reflection: { wins: "", pulls: "", tomorrow: "", feeling: 0, text: "" },
     reflectedAt: null,
     summary: "",
@@ -695,6 +776,7 @@ export function updateDay(key, patch, origin) {
     ...(patch.oneThingId !== undefined
       ? { oneThingId: patch.oneThingId && db.tasks.some((t) => t.id === patch.oneThingId) ? patch.oneThingId : null }
       : {}),
+    ...(patch.momentumWins !== undefined ? { momentumWins: num(patch.momentumWins, { min: 0, max: 9999, int: true }) || 0 } : {}),
     ...(patch.reflection
       ? {
           reflection: {
@@ -714,6 +796,13 @@ export function updateDay(key, patch, origin) {
   const type = patch.reflection ? "day.reflected" : patch.plannedAt ? "day.planned" : patch.launchedAt ? "day.launched" : "day.updated";
   emit(type, { date: key, ...next }, origin);
   return next;
+}
+
+export function bumpMomentum(delta = 1, origin = "keel") {
+  const key = today();
+  const cur = getDay(key);
+  const wins = Math.max(0, (Number(cur.momentumWins) || 0) + Number(delta || 0));
+  return updateDay(key, { momentumWins: wins }, origin);
 }
 
 // ---------------------------------------------------------------- queries
@@ -787,6 +876,7 @@ export function publicState() {
     ideas: db.ideas,
     events: db.events,
     sparks: db.sparks,
+    contextNotes: db.contextNotes,
     settings: db.settings,
     secrets: secretHints(),
     dataFile: DATA_FILE,
@@ -804,7 +894,7 @@ export function importAll(data, origin) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   fs.copyFileSync(DATA_FILE, path.join(BACKUP_DIR, `keel-before-import-${Date.now()}.json`));
   const fresh = emptyDb();
-  for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts", "ideas", "events", "sparks"]) if (Array.isArray(data[key])) fresh[key] = data[key];
+  for (const key of ["tasks", "goals", "pulls", "focus", "pages", "temptations", "thoughts", "ideas", "events", "sparks", "contextNotes"]) if (Array.isArray(data[key])) fresh[key] = data[key];
   if (isPlainObject(data.days)) fresh.days = data.days;
   fresh.settings = deepMerge(structuredClone(DEFAULT_SETTINGS), data.settings || {});
   db = fresh;

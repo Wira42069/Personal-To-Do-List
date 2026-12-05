@@ -5,11 +5,15 @@
 Option Explicit
 
 Const PORT = 5335
-Dim sh, fso, root, url, edge, i
+Dim sh, fso, root, url, route, edge, i
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
-url = "http://localhost:" & PORT & "/#/today"
+route = "/today"
+If WScript.Arguments.Count > 0 Then
+  If Left(WScript.Arguments(0), 1) = "/" Then route = WScript.Arguments(0)
+End If
+url = "http://localhost:" & PORT & "/#" & route
 
 Function KeelRunning()
   Dim http
